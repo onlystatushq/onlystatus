@@ -29,4 +29,5 @@ message HTTPMonitor {
     repeated BodyAssertion body_assertions = 12;
     repeated HeaderAssertion header_assertions = 13;
 
+    bool ignore_tls = 14;
 }

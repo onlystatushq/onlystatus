@@ -46,6 +46,7 @@ export const selectMonitorSchema = createSelectSchema(monitor, {
   jobType: monitorJobTypesSchema.prefault("http"),
   timeout: z.number().prefault(45),
   followRedirects: z.boolean().prefault(true),
+  ignoreTls: z.boolean().prefault(false),
   retry: z.number().prefault(3),
   regions: regionsToArraySchema.prefault([]),
 }).extend({

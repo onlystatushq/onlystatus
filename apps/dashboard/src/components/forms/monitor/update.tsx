@@ -10,6 +10,7 @@ import {
   FOLLOW_REDIRECTS_DEFAULT,
   FormFollowRedirect,
 } from "./form-follow-redirect";
+import { IGNORE_TLS_DEFAULT, FormIgnoreTls } from "./form-ignore-tls";
 import { FormGeneral } from "./form-general";
 import { FormNotifiers } from "./form-notifiers";
 import { FormOtel } from "./form-otel";
@@ -67,6 +68,11 @@ export function FormMonitorUpdate() {
   );
   const updateFollowRedirectsMutation = useMutation(
     trpc.monitor.updateFollowRedirects.mutationOptions({
+      onSuccess: () => refetch(),
+    }),
+  );
+  const updateIgnoreTlsMutation = useMutation(
+    trpc.monitor.updateIgnoreTls.mutationOptions({
       onSuccess: () => refetch(),
     }),
   );
@@ -218,6 +224,17 @@ export function FormMonitorUpdate() {
           await updateFollowRedirectsMutation.mutateAsync({
             id: Number.parseInt(id),
             followRedirects: values.followRedirects ?? FOLLOW_REDIRECTS_DEFAULT,
+          })
+        }
+      />
+      <FormIgnoreTls
+        defaultValues={{
+          ignoreTls: monitor.ignoreTls ?? IGNORE_TLS_DEFAULT,
+        }}
+        onSubmit={async (values) =>
+          await updateIgnoreTlsMutation.mutateAsync({
+            id: Number.parseInt(id),
+            ignoreTls: values.ignoreTls ?? IGNORE_TLS_DEFAULT,
           })
         }
       />

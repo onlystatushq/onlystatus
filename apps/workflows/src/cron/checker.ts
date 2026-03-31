@@ -233,6 +233,7 @@ function buildPayload(
       retry: row.retry || 3,
       followRedirects:
         row.followRedirects === null ? true : row.followRedirects,
+      ignoreTls: row.ignoreTls ?? false,
     };
   }
 

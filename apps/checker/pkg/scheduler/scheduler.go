@@ -78,10 +78,10 @@ func (mm *MonitorManager) UpdateMonitors(ctx context.Context) {
 							Error:           int64(data.Error),
 							CronTimestamp:   data.CronTimestamp,
 							Timestamp:       data.Timestamp,
-							CertExpiryDays:  data.CertExpiryDays,
-							CertValid:       data.CertValid,
+							CertExpiryDays:  derefInt32(data.CertExpiryDays),
+							CertValid:       derefInt32(data.CertValid),
 							CertIssuer:      data.CertIssuer,
-							CertExpiresAt:   data.CertExpiresAt,
+							CertExpiresAt:   derefInt64(data.CertExpiresAt),
 							CertFingerprint: data.CertFingerprint,
 							CertError:       data.CertError,
 						},
@@ -217,6 +217,20 @@ func (mm *MonitorManager) UpdateMonitors(ctx context.Context) {
 		}
 	}
 
+}
+
+func derefInt32(p *int32) int32 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+func derefInt64(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
 }
 
 func intervalToSecond(interval string) int {

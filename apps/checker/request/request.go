@@ -84,6 +84,7 @@ type HttpCheckerRequest struct {
 	DegradedAfter   int64             `json:"degradedAfter,omitempty"`
 	Retry           int64             `json:"retry,omitempty"`
 	FollowRedirects bool              `json:"followRedirects,omitempty"`
+	IgnoreTls       bool              `json:"ignoreTls,omitempty"`
 	OtelConfig      struct {
 		Endpoint string            `json:"endpoint"`
 		Headers  map[string]string `json:"headers,omitempty"`

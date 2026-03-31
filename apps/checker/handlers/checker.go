@@ -42,10 +42,10 @@ type PingData struct {
 	Timestamp       int64  `json:"timestamp"`
 	StatusCode      int    `json:"statusCode,omitempty"`
 	Error           uint8  `json:"error"`
-	CertExpiryDays  int    `json:"certExpiryDays"`
-	CertValid       int8   `json:"certValid"`
+	CertExpiryDays  *int   `json:"certExpiryDays,omitempty"`
+	CertValid       *int8  `json:"certValid,omitempty"`
 	CertIssuer      string `json:"certIssuer,omitempty"`
-	CertExpiresAt   int64  `json:"certExpiresAt,omitempty"`
+	CertExpiresAt   *int64 `json:"certExpiresAt,omitempty"`
 	CertFingerprint string `json:"certFingerprint,omitempty"`
 	CertError       string `json:"certError,omitempty"`
 }
@@ -176,13 +176,17 @@ func (h Handler) HTTPCheckerHandler(c *gin.Context) {
 		}
 
 		if res.CertInfo != nil {
-			data.CertExpiryDays = res.CertInfo.ExpiryDays
+			data.CertExpiryDays = &res.CertInfo.ExpiryDays
 			data.CertIssuer = res.CertInfo.Issuer
-			data.CertExpiresAt = res.CertInfo.ExpiresAt
+			data.CertExpiresAt = &res.CertInfo.ExpiresAt
 			data.CertFingerprint = res.CertInfo.Fingerprint
 			data.CertError = res.CertInfo.ErrorMessage
 			if res.CertInfo.Valid {
-				data.CertValid = 1
+				v := int8(1)
+				data.CertValid = &v
+			} else {
+				v := int8(0)
+				data.CertValid = &v
 			}
 		}
 
@@ -220,7 +224,7 @@ func (h Handler) HTTPCheckerHandler(c *gin.Context) {
 		data.Assertions = assertionAsString
 
 		certDegraded := false
-		if res.CertInfo != nil && !res.CertInfo.Valid && isSuccessfull {
+		if res.CertInfo != nil && !res.CertInfo.Valid && isSuccessfull && !req.IgnoreTls {
 			certDegraded = true
 			data.RequestStatus = "degraded"
 			data.Message = fmt.Sprintf("Untrusted certificate: %s", res.CertInfo.ErrorMessage)

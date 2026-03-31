@@ -2,7 +2,6 @@ package job
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -80,16 +79,8 @@ func (jr jobRunner) HTTPJob(ctx context.Context, monitor *v1.HTTPMonitor) (*Http
 		}
 	}
 
-	var certInfo *checker.CertInfo
-	if strings.HasPrefix(strings.ToLower(monitor.Url), "https://") {
-		certInfo = &checker.CertInfo{}
-		requestClient.Transport = &http.Transport{
-			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify:    true,
-				VerifyPeerCertificate: certInfo.VerifyAndExtract,
-			},
-		}
-	}
+	// Note: checker.Http() sets up its own TLS transport with CertInfo.
+	// We use res.CertInfo from the response instead of a local variable.
 
 	var degradedAfter int64
 	if monitor.DegradedAt != nil {
@@ -219,19 +210,25 @@ func (jr jobRunner) HTTPJob(ctx context.Context, monitor *v1.HTTPMonitor) (*Http
 			Error: 0,
 		}
 
-		if certInfo != nil {
-			data.CertExpiryDays = int32(certInfo.ExpiryDays)
-			data.CertIssuer = certInfo.Issuer
-			data.CertExpiresAt = certInfo.ExpiresAt
-			data.CertFingerprint = certInfo.Fingerprint
-			data.CertError = certInfo.ErrorMessage
-			if certInfo.Valid {
-				data.CertValid = 1
+		if res.CertInfo != nil {
+			expiryDays := int32(res.CertInfo.ExpiryDays)
+			expiresAt := res.CertInfo.ExpiresAt
+			data.CertExpiryDays = &expiryDays
+			data.CertIssuer = res.CertInfo.Issuer
+			data.CertExpiresAt = &expiresAt
+			data.CertFingerprint = res.CertInfo.Fingerprint
+			data.CertError = res.CertInfo.ErrorMessage
+			if res.CertInfo.Valid {
+				v := int32(1)
+				data.CertValid = &v
+			} else {
+				v := int32(0)
+				data.CertValid = &v
 			}
 
-			if !certInfo.Valid && isSuccessful {
+			if !res.CertInfo.Valid && isSuccessful && !monitor.IgnoreTls {
 				data.RequestStatus = "degraded"
-				data.Message = fmt.Sprintf("Untrusted certificate: %s", certInfo.ErrorMessage)
+				data.Message = fmt.Sprintf("Untrusted certificate: %s", res.CertInfo.ErrorMessage)
 			}
 		}
 

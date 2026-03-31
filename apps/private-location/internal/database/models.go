@@ -27,6 +27,7 @@ type Monitor struct {
 	Assertions      sql.NullString `db:"assertions"`
 	Retry           int            `db:"retry"`
 	FollowRedirects bool           `db:"follow_redirects"`
+	IgnoreTls       bool           `db:"ignore_tls"`
 	OtelEndpoint    sql.NullString `db:"otel_endpoint" json:"-"`
 	OtelHeaders     sql.NullString `db:"otel_headers" json:"-"`
 	Name            string         `db:"name" json:"-"`

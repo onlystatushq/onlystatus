@@ -32,10 +32,10 @@ type PingData struct {
 	Timestamp       int64  `json:"timestamp"`
 	StatusCode      int    `json:"statusCode,omitempty"`
 	Error           uint8  `json:"error"`
-	CertExpiryDays  int32  `json:"certExpiryDays"`
-	CertValid       int8   `json:"certValid"`
+	CertExpiryDays  *int32 `json:"certExpiryDays,omitempty"`
+	CertValid       *int8  `json:"certValid,omitempty"`
 	CertIssuer      string `json:"certIssuer,omitempty"`
-	CertExpiresAt   int64  `json:"certExpiresAt,omitempty"`
+	CertExpiresAt   *int64 `json:"certExpiresAt,omitempty"`
 	CertFingerprint string `json:"certFingerprint,omitempty"`
 	CertError       string `json:"certError,omitempty"`
 }
@@ -82,12 +82,21 @@ func (h *privateLocationHandler) IngestHTTP(ctx context.Context, req *connect.Re
 		Trigger:       "cron",
 		RequestStatus: req.Msg.RequestStatus,
 		Assertions:      ic.Monitor.Assertions.String,
-		CertExpiryDays:  req.Msg.GetCertExpiryDays(),
-		CertValid:       int8(req.Msg.GetCertValid()),
-		CertIssuer:      req.Msg.GetCertIssuer(),
-		CertExpiresAt:   req.Msg.GetCertExpiresAt(),
-		CertFingerprint: req.Msg.GetCertFingerprint(),
-		CertError:       req.Msg.GetCertError(),
+	}
+
+	// Only populate cert fields when actual cert data was collected.
+	// Proto3 zero defaults (certValid=0, certExpiryDays=0) would otherwise
+	// be sent to Tinybird as "untrusted cert expiring today" false positives.
+	if fp := req.Msg.GetCertFingerprint(); fp != "" {
+		expiryDays := req.Msg.GetCertExpiryDays()
+		certValid := int8(req.Msg.GetCertValid())
+		expiresAt := req.Msg.GetCertExpiresAt()
+		data.CertExpiryDays = &expiryDays
+		data.CertValid = &certValid
+		data.CertIssuer = req.Msg.GetCertIssuer()
+		data.CertExpiresAt = &expiresAt
+		data.CertFingerprint = fp
+		data.CertError = req.Msg.GetCertError()
 	}
 
 	h.sendEventAndUpdateLastSeen(ctx, data, tinybird.DatasourceHTTP, ic.Region.ID)

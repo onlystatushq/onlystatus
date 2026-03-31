@@ -88,6 +88,7 @@ type HTTPMonitor struct {
 	StatusCodeAssertions []*StatusCodeAssertion `protobuf:"bytes,11,rep,name=status_code_assertions,json=statusCodeAssertions,proto3" json:"status_code_assertions,omitempty"`
 	BodyAssertions       []*BodyAssertion       `protobuf:"bytes,12,rep,name=body_assertions,json=bodyAssertions,proto3" json:"body_assertions,omitempty"`
 	HeaderAssertions     []*HeaderAssertion     `protobuf:"bytes,13,rep,name=header_assertions,json=headerAssertions,proto3" json:"header_assertions,omitempty"`
+	IgnoreTls            bool                   `protobuf:"varint,14,opt,name=ignore_tls,json=ignoreTls,proto3" json:"ignore_tls,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -213,6 +214,13 @@ func (x *HTTPMonitor) GetHeaderAssertions() []*HeaderAssertion {
 	return nil
 }
 
+func (x *HTTPMonitor) GetIgnoreTls() bool {
+	if x != nil {
+		return x.IgnoreTls
+	}
+	return false
+}
+
 var File_private_location_v1_http_monitor_proto protoreflect.FileDescriptor
 
 const file_private_location_v1_http_monitor_proto_rawDesc = "" +
@@ -220,7 +228,7 @@ const file_private_location_v1_http_monitor_proto_rawDesc = "" +
 	"&private_location/v1/http_monitor.proto\x12\x13private_location.v1\x1a$private_location/v1/assertions.proto\"1\n" +
 	"\aHeaders\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\xc6\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xe5\x04\n" +
 	"\vHTTPMonitor\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12 \n" +
@@ -236,7 +244,9 @@ const file_private_location_v1_http_monitor_proto_rawDesc = "" +
 	" \x03(\v2\x1c.private_location.v1.HeadersR\aheaders\x12^\n" +
 	"\x16status_code_assertions\x18\v \x03(\v2(.private_location.v1.StatusCodeAssertionR\x14statusCodeAssertions\x12K\n" +
 	"\x0fbody_assertions\x18\f \x03(\v2\".private_location.v1.BodyAssertionR\x0ebodyAssertions\x12Q\n" +
-	"\x11header_assertions\x18\r \x03(\v2$.private_location.v1.HeaderAssertionR\x10headerAssertionsB\x0e\n" +
+	"\x11header_assertions\x18\r \x03(\v2$.private_location.v1.HeaderAssertionR\x10headerAssertions\x12\x1d\n" +
+	"\n" +
+	"ignore_tls\x18\x0e \x01(\bR\tignoreTlsB\x0e\n" +
 	"\f_degraded_atBJZHgithub.com/openstatushq/openstatus/packages/proto/private_location/v1;v1b\x06proto3"
 
 var (

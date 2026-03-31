@@ -28,7 +28,8 @@ LABEL \
     org.opencontainers.image.title="OnlyStatus Checker" \
     org.opencontainers.image.vendor="OnlyStatus"
 
-RUN apk add --no-cache ca-certificates tzdata wget
+RUN apk add --no-cache ca-certificates tzdata wget \
+ && cat /usr/share/ca-certificates/mozilla/*.crt > /etc/ssl/certs/ca-certificates.crt
 
 WORKDIR /opt/bin
 

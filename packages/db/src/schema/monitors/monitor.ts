@@ -63,6 +63,8 @@ export const monitor = sqliteTable("monitor", {
     true,
   ),
 
+  ignoreTls: integer("ignore_tls", { mode: "boolean" }).default(false),
+
   createdAt: integer("created_at", { mode: "timestamp" }).default(
     sql`(strftime('%s', 'now'))`,
   ),
