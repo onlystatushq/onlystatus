@@ -34,13 +34,35 @@ open http://localhost:3003  # Status Page Theme Explorer
 # Note: Status pages are accessed via subdomain/slug (e.g., http://localhost:3003/status)
 ```
 
+## Data Persistence
+
+Monitoring data collected by tinybird-local is stored in a named Docker volume (`onlystatus-clickhouse-data`) that persists across container restarts and image updates. This means your uptime history, response times, and check results survive `docker compose down && up` cycles.
+
+The ClickHouse system logs (query_log, part_log, query_views_log) are configured with a 7-day TTL via `config/clickhouse/system-log-ttl.xml` to prevent disk bloat. Without this, system logs can grow 8-10x larger than actual monitoring data on small instances.
+
+```bash
+# Check data volume size
+docker system df -v | grep clickhouse
+
+# Back up monitoring data (while running)
+docker exec onlystatus-tinybird clickhouse-client \
+  --query "SYSTEM STOP MERGES"
+docker exec onlystatus-tinybird tar -czf /tmp/backup.tar.gz \
+  -C /var/lib clickhouse/
+docker cp onlystatus-tinybird:/tmp/backup.tar.gz ./clickhouse-backup.tar.gz
+docker exec onlystatus-tinybird clickhouse-client \
+  --query "SYSTEM START MERGES"
+```
+
+**Warning:** `docker compose down -v` removes all volumes including monitoring data. Use `docker compose down` (without `-v`) to preserve data.
+
 ## Cleanup
 
 ```bash
-# Remove stopped containers
+# Remove stopped containers (preserves data)
 docker compose down
 
-# Remove volumes
+# Remove volumes (DELETES ALL DATA including monitoring history)
 docker compose down -v
 
 # Clean build cache
@@ -172,9 +194,9 @@ After seeding, you can access the test data:
 
 Tinybird is used for analytics and monitoring metrics. The application will work without it, but analytics features will be unavailable.
 
-If you want to enable analytics, you can:
-1. Use Tinybird Cloud and configure `TINY_BIRD_API_KEY` in `.env.docker`
-2. Manually configure Tinybird Local (requires additional setup beyond this guide)
+Tinybird Local is included in the default Docker Compose stack and runs automatically. Monitoring data is persisted in the `onlystatus-clickhouse-data` volume, and schemas are deployed automatically via the `tinybird-deploy` init container on first start.
+
+If you prefer Tinybird Cloud instead, configure `TINY_BIRD_API_KEY` in `.env.docker` and remove the `tinybird-local` and `tinybird-deploy` services from your compose file.
 
 ## Configuration
 

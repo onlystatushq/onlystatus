@@ -6,6 +6,8 @@ networks:
 volumes:
     libsql-data:
         name: onlystatus-libsql-data
+    clickhouse-data:
+        name: onlystatus-clickhouse-data
     tinybird-data:
         name: onlystatus-tinybird-data
     tinybird-auth:
@@ -48,8 +50,10 @@ services:
         ports:
             - "${TINYBIRD_PORT:-7181}:7181"
         volumes:
+            - clickhouse-data:/var/lib/clickhouse
             - tinybird-data:/var/lib/tinybird
             - tinybird-auth:/auth
+            - ./config/clickhouse/system-log-ttl.xml:/etc/clickhouse-server/config.d/system-log-ttl.xml:ro
         environment:
             - COMPATIBILITY_MODE=1
         entrypoint: ["/bin/bash", "-c"]
