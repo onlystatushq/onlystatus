@@ -176,49 +176,55 @@ checkerRoute.post("/updateStatus", async (c) => {
     return c.json({ success: true }, 200);
   }
 
-  // audit log the current state of the ping
-
-  switch (status) {
-    case "active":
-      await checkerAudit.publishAuditLog({
-        id: `monitor:${monitorId}`,
-        action: "monitor.recovered",
-        targets: [{ id: monitorId, type: "monitor" }],
-        metadata: {
-          region,
-          statusCode: statusCode ?? -1,
-          cronTimestamp,
-          latency,
-        },
-      });
-      break;
-    case "degraded":
-      await checkerAudit.publishAuditLog({
-        id: `monitor:${monitorId}`,
-        action: "monitor.degraded",
-        targets: [{ id: monitorId, type: "monitor" }],
-        metadata: {
-          region,
-          statusCode: statusCode ?? -1,
-          cronTimestamp,
-          latency,
-        },
-      });
-      break;
-    case "error":
-      await checkerAudit.publishAuditLog({
-        id: `monitor:${monitorId}`,
-        action: "monitor.failed",
-        targets: [{ id: monitorId, type: "monitor" }],
-        metadata: {
-          region,
-          statusCode: statusCode ?? -1,
-          message,
-          cronTimestamp,
-          latency,
-        },
-      });
-      break;
+  // audit log the current state of the ping (best-effort, must not block notifications)
+  try {
+    switch (status) {
+      case "active":
+        await checkerAudit.publishAuditLog({
+          id: `monitor:${monitorId}`,
+          action: "monitor.recovered",
+          targets: [{ id: monitorId, type: "monitor" }],
+          metadata: {
+            region,
+            statusCode: statusCode ?? -1,
+            cronTimestamp,
+            latency,
+          },
+        });
+        break;
+      case "degraded":
+        await checkerAudit.publishAuditLog({
+          id: `monitor:${monitorId}`,
+          action: "monitor.degraded",
+          targets: [{ id: monitorId, type: "monitor" }],
+          metadata: {
+            region,
+            statusCode: statusCode ?? -1,
+            cronTimestamp,
+            latency,
+          },
+        });
+        break;
+      case "error":
+        await checkerAudit.publishAuditLog({
+          id: `monitor:${monitorId}`,
+          action: "monitor.failed",
+          targets: [{ id: monitorId, type: "monitor" }],
+          metadata: {
+            region,
+            statusCode: statusCode ?? -1,
+            message,
+            cronTimestamp,
+            latency,
+          },
+        });
+        break;
+    }
+  } catch (err) {
+    logger.warning("Failed to publish audit log", {
+      monitor_id: monitorId,
+      error_message: err instanceof Error ? err.message : String(err),
+    });
   }
 
   let triggeredNotifications: { notificationId: number; provider: string }[] =
