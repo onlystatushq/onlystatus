@@ -76,12 +76,19 @@ async function resolveIncident(params: {
     .where(eq(incidentTable.id, incident.id))
     .run();
 
-  await checkerAudit.publishAuditLog({
-    id: `monitor:${monitorId}`,
-    action: "incident.resolved",
-    targets: [{ id: monitorId, type: "monitor" }],
-    metadata: { cronTimestamp, incidentId: incident.id },
-  });
+  checkerAudit
+    .publishAuditLog({
+      id: `monitor:${monitorId}`,
+      action: "incident.resolved",
+      targets: [{ id: monitorId, type: "monitor" }],
+      metadata: { cronTimestamp, incidentId: incident.id },
+    })
+    .catch((err) =>
+      logger.warning("Failed to publish audit log", {
+        monitor_id: monitorId,
+        error_message: err instanceof Error ? err.message : String(err),
+      }),
+    );
 
   return incident;
 }
@@ -336,12 +343,20 @@ checkerRoute.post("/updateStatus", async (c) => {
             break;
           }
 
-          await checkerAudit.publishAuditLog({
-            id: `monitor:${monitorId}`,
-            action: "incident.created",
-            targets: [{ id: monitorId, type: "monitor" }],
-            metadata: { cronTimestamp, incidentId: newIncident.id },
-          });
+          checkerAudit
+            .publishAuditLog({
+              id: `monitor:${monitorId}`,
+              action: "incident.created",
+              targets: [{ id: monitorId, type: "monitor" }],
+              metadata: { cronTimestamp, incidentId: newIncident.id },
+            })
+            .catch((err) =>
+              logger.warning("Failed to publish audit log", {
+                monitor_id: monitorId,
+                error_message:
+                  err instanceof Error ? err.message : String(err),
+              }),
+            );
 
           triggeredNotifications = await triggerNotifications({
             monitorId,
