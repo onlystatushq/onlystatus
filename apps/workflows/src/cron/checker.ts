@@ -99,12 +99,11 @@ export async function sendCheckerTasks(
       continue;
     }
 
-    // Self-hosted: use "local" region if available, otherwise fall back to first configured region
-    const region = row.regions.includes("local") ? "local" : row.regions[0];
-    if (!region) {
-      logger.warn("Monitor has no regions configured, skipping", { monitor_id: row.id });
-      continue;
-    }
+    // Use "local" if available, fall back to first configured region, or default
+    // to "local" for monitors with no regions (e.g. private-location-only monitors)
+    const region = row.regions.includes("local")
+      ? "local"
+      : (row.regions[0] || "local");
 
     const status =
       monitorStatus.data.find((m) => region === m.region)?.status || "active";

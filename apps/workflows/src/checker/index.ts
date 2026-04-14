@@ -138,7 +138,12 @@ checkerRoute.post("/updateStatus", async (c) => {
     .get();
 
   const monitor = selectMonitorSchema.parse(currentMonitor);
-  const numberOfRegions = monitor.regions.length;
+
+  // For monitors with no configured regions (e.g. private-location-only),
+  // treat the incoming check region as the sole effective region
+  const effectiveRegions =
+    monitor.regions.length > 0 ? monitor.regions : [region];
+  const numberOfRegions = effectiveRegions.length;
 
   // Fetch all affected regions for notifications (single query)
   const affectedRegions = await db
@@ -148,7 +153,7 @@ checkerRoute.post("/updateStatus", async (c) => {
       and(
         eq(schema.monitorStatusTable.monitorId, monitor.id),
         eq(schema.monitorStatusTable.status, status),
-        inArray(schema.monitorStatusTable.region, monitor.regions),
+        inArray(schema.monitorStatusTable.region, effectiveRegions),
       ),
     )
     .all();
