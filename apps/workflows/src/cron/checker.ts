@@ -99,11 +99,13 @@ export async function sendCheckerTasks(
       continue;
     }
 
-    // Use "local" if available, fall back to first configured region, or default
-    // to "local" for monitors with no regions (e.g. private-location-only monitors)
-    const region = row.regions.includes("local")
-      ? "local"
-      : (row.regions[0] || "local");
+    // Use "local" if available, otherwise fall back to first configured region.
+    // Monitors with no regions (private-location-only) are handled by the
+    // private-location service which calls updateStatus directly.
+    const region = row.regions.includes("local") ? "local" : row.regions[0];
+    if (!region) {
+      continue;
+    }
 
     const status =
       monitorStatus.data.find((m) => region === m.region)?.status || "active";

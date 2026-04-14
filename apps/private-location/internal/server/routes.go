@@ -129,14 +129,18 @@ func GetEvent(ctx context.Context) *EventHolder {
 }
 
 type privateLocationHandler struct {
-	db       *sqlx.DB
-	TbClient tinybird.Client
+	db           *sqlx.DB
+	TbClient     tinybird.Client
+	workflowsURL string
+	cronSecret   string
 }
 
-func NewPrivateLocationServer(db *sqlx.DB, tbClient tinybird.Client) *privateLocationHandler {
+func NewPrivateLocationServer(db *sqlx.DB, tbClient tinybird.Client, workflowsURL, cronSecret string) *privateLocationHandler {
 	return &privateLocationHandler{
-		db:       db,
-		TbClient: tbClient,
+		db:           db,
+		TbClient:     tbClient,
+		workflowsURL: workflowsURL,
+		cronSecret:   cronSecret,
 	}
 }
 
@@ -149,6 +153,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r.Get("/health", s.healthHandler)
 
 	tinyBirdToken := os.Getenv("TINYBIRD_TOKEN")
+	workflowsURL := os.Getenv("WORKFLOWS_URL")
+	cronSecret := os.Getenv("CRON_SECRET")
 
 	httpClient := &http.Client{
 		Timeout: 45 * time.Second,
@@ -156,7 +162,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 	tinybirdClient := tinybird.NewClient(httpClient, tinyBirdToken)
 
-	privateLocationServer := NewPrivateLocationServer(s.db, tinybirdClient)
+	privateLocationServer := NewPrivateLocationServer(s.db, tinybirdClient, workflowsURL, cronSecret)
 	path, handler := v1.NewPrivateLocationServiceHandler(privateLocationServer)
 
 	r.Group(func(r chi.Router) {

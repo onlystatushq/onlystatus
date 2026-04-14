@@ -101,5 +101,8 @@ func (h *privateLocationHandler) IngestHTTP(ctx context.Context, req *connect.Re
 
 	h.sendEventAndUpdateLastSeen(ctx, data, tinybird.DatasourceHTTP, ic.Region.ID)
 
+	cr := buildHTTPCheckResult(req.Msg.MonitorId, &data)
+	h.notifyStatusChange(ctx, cr, ic.Monitor)
+
 	return connect.NewResponse(&private_locationv1.IngestHTTPResponse{}), nil
 }

@@ -81,5 +81,8 @@ func (h *privateLocationHandler) IngestDNS(ctx context.Context, req *connect.Req
 
 	h.sendEventAndUpdateLastSeen(ctx, data, tinybird.DatasourceDNS, ic.Region.ID)
 
+	cr := buildDNSCheckResult(req.Msg.MonitorId, &data)
+	h.notifyStatusChange(ctx, cr, ic.Monitor)
+
 	return connect.NewResponse(&private_locationv1.IngestDNSResponse{}), nil
 }

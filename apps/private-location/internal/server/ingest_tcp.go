@@ -70,5 +70,8 @@ func (h *privateLocationHandler) IngestTCP(ctx context.Context, req *connect.Req
 
 	h.sendEventAndUpdateLastSeen(ctx, data, tinybird.DatasourceTCP, ic.Region.ID)
 
+	cr := buildTCPCheckResult(req.Msg.MonitorId, &data)
+	h.notifyStatusChange(ctx, cr, ic.Monitor)
+
 	return connect.NewResponse(&private_locationv1.IngestTCPResponse{}), nil
 }
