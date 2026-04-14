@@ -140,7 +140,7 @@ These connect services within the Docker network. Change only if you've modified
 |----------|-------------|---------|
 | `DATABASE_URL` | libSQL connection URL | `http://libsql:8080` |
 | `CHECKER_URL` | Checker service URL | `http://checker:8080` |
-| `WORKFLOWS_URL` | Workflows service URL | `http://workflows:3000` |
+| `WORKFLOWS_URL` | Workflows service URL (used by checker and private-location for notifications) | `http://workflows:3000` |
 | `TINYBIRD_URL` | Tinybird analytics URL | `http://tinybird-local:7181` |
 
 ### Public URLs
@@ -401,6 +401,10 @@ Replace:
 ### Using Private Locations in Monitors
 
 Once the checker connects, the location appears in the dashboard. When creating or editing a monitor, select your private location(s) alongside or instead of the built-in local checker.
+
+### Notifications for Private Location Monitors
+
+Monitors checked exclusively via private locations are fully integrated with the notification system. When the private-location service receives a check result, it evaluates the status and forwards any status changes to the workflows service, which handles incident creation and notification dispatch (Slack, Discord, email, etc.). This requires `WORKFLOWS_URL` and `CRON_SECRET` to be set in the private-location service environment, which the default `docker-compose.yaml` handles automatically.
 
 ## Monitoring Types
 
