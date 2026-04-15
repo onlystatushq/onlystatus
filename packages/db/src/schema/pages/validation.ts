@@ -34,6 +34,7 @@ export const insertPageSchema = createInsertSchema(page, {
   customDomain: customDomainSchema.prefault(""),
   accessType: z.enum(pageAccessTypes).prefault("public"),
   icon: z.string().optional(),
+  logo: z.string().optional(),
   slug: slugSchema,
 }).extend({
   password: z.string().nullable().optional().prefault(""),
@@ -61,6 +62,7 @@ export const pageConfigurationSchema = z.object({
     .enum(THEME_KEYS as [ThemeKey, ...ThemeKey[]])
     .nullish()
     .prefault("default"),
+  showTitle: z.coerce.boolean().nullish().prefault(true),
 });
 
 export const selectPageSchema = createSelectSchema(page).extend({

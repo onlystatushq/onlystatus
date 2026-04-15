@@ -49,6 +49,7 @@ const schema = z.object({
   title: z.string().min(1, "Title is required"),
   slug: z.string().min(3, "Slug is required"),
   icon: z.string().optional(),
+  logo: z.string().optional(),
   description: z.string().optional(),
 });
 
@@ -84,6 +85,7 @@ export function FormGeneral({
       title: "",
       slug: "",
       icon: undefined,
+      logo: undefined,
       description: "",
     },
   });
@@ -93,6 +95,7 @@ export function FormGeneral({
   const watchSlug = form.watch("slug");
   const watchTitle = form.watch("title");
   const watchIcon = form.watch("icon");
+  const watchLogo = form.watch("logo");
   const debouncedSlug = useDebounce(watchSlug, 500);
   const { data: isUnique } = useQuery(
     trpc.page.getSlugUniqueness.queryOptions(
@@ -252,6 +255,65 @@ export function FormGeneral({
                   <FormDescription>
                     Select an icon for your status page. Ideally sized
                     512x512px. Will be used as favicon.
+                  </FormDescription>
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="logo"
+              render={() => (
+                <FormItem>
+                  <FormLabel>Logo</FormLabel>
+                  <FormControl>
+                    <div className="flex items-center space-x-2">
+                      {watchLogo ? (
+                        <>
+                          <div className="h-16 w-auto overflow-hidden rounded-md border bg-muted p-1">
+                            <img
+                              src={watchLogo}
+                              className="h-full w-auto object-contain"
+                              alt="Logo preview"
+                            />
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            onClick={() => form.setValue("logo", undefined)}
+                          >
+                            Remove
+                          </Button>
+                        </>
+                      ) : (
+                        <Input
+                          type="file"
+                          accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const base64String = await fileToBase64(file);
+                            try {
+                              const blob = await uploadMutation.mutateAsync({
+                                filename: file.name,
+                                file: base64String,
+                              });
+                              if (blob?.url) {
+                                form.setValue("logo", blob.url as string);
+                              }
+                            } catch (err) {
+                              console.error(err);
+                              toast.error("Upload failed");
+                            }
+                          }}
+                        />
+                      )}
+                    </div>
+                  </FormControl>
+                  <FormMessage />
+                  <FormDescription>
+                    Displayed prominently on your status page. Recommended
+                    landscape format.
                   </FormDescription>
                 </FormItem>
               )}

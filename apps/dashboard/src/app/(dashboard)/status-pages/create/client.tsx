@@ -51,6 +51,7 @@ export function Client() {
               title: values.title,
               slug: values.slug,
               icon: values.icon,
+              logo: values.logo,
               description: values.description,
             });
           }}

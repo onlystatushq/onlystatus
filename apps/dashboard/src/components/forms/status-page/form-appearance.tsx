@@ -16,6 +16,7 @@ import { THEME_KEYS } from "@openstatus/theme-store";
 import { THEMES } from "@openstatus/theme-store";
 import type { ThemeKey } from "@openstatus/theme-store";
 import { Button } from "@openstatus/ui/components/ui/button";
+import { Switch } from "@openstatus/ui/components/ui/switch";
 import {
   Command,
   CommandEmpty,
@@ -56,6 +57,7 @@ const schema = z.object({
   forceTheme: z.enum(["light", "dark", "system"]),
   configuration: z.object({
     theme: z.string(),
+    showTitle: z.boolean(),
   }),
 });
 
@@ -219,6 +221,26 @@ export function FormAppearance({
                   </Popover>
                   <FormMessage />
                   <FormDescription>Choose a theme to apply.</FormDescription>
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="configuration.showTitle"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between gap-2">
+                  <div>
+                    <FormLabel>Show Title</FormLabel>
+                    <FormDescription>
+                      Display the page title below the logo.
+                    </FormDescription>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
                 </FormItem>
               )}
             />

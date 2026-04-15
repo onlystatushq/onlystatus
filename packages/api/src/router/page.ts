@@ -239,6 +239,7 @@ export const pageRouter = createTRPCRouter({
         title: z.string(),
         slug: z.string().toLowerCase(),
         icon: z.string().nullish(),
+        logo: z.string().nullish(),
         description: z.string().nullish(),
       }),
     )
@@ -286,6 +287,7 @@ export const pageRouter = createTRPCRouter({
           slug: opts.input.slug,
           description: opts.input.description ?? "",
           icon: opts.input.icon ?? "",
+          logo: opts.input.logo ?? "",
           legacyPage: false,
           configuration: defaultConfiguration,
           customDomain: "", // TODO: make nullable
@@ -305,6 +307,7 @@ export const pageRouter = createTRPCRouter({
         slug: z.string().toLowerCase(),
         description: z.string().nullish(),
         icon: z.string().nullish(),
+        logo: z.string().nullish(),
       }),
     )
     .mutation(async (opts) => {
@@ -331,15 +334,24 @@ export const pageRouter = createTRPCRouter({
         });
       }
 
+      const setValues: Record<string, unknown> = {
+        title: opts.input.title,
+        slug: opts.input.slug,
+        description: opts.input.description ?? "",
+        updatedAt: new Date(),
+      };
+
+      if (opts.input.icon !== undefined && opts.input.icon !== null) {
+        setValues.icon = opts.input.icon;
+      }
+
+      if (opts.input.logo !== undefined && opts.input.logo !== null) {
+        setValues.logo = opts.input.logo;
+      }
+
       await opts.ctx.db
         .update(page)
-        .set({
-          title: opts.input.title,
-          slug: opts.input.slug,
-          description: opts.input.description ?? "",
-          icon: opts.input.icon ?? "",
-          updatedAt: new Date(),
-        })
+        .set(setValues)
         .where(and(...whereConditions))
         .run();
     }),
@@ -423,6 +435,7 @@ export const pageRouter = createTRPCRouter({
         forceTheme: z.enum(["light", "dark", "system"]),
         configuration: z.object({
           theme: z.string(),
+          showTitle: z.boolean().optional(),
         }),
       }),
     )
@@ -451,6 +464,7 @@ export const pageRouter = createTRPCRouter({
       const updatedConfiguration = {
         ...currentConfiguration,
         theme: opts.input.configuration.theme,
+        showTitle: opts.input.configuration.showTitle,
       };
 
       await opts.ctx.db

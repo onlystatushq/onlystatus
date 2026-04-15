@@ -97,14 +97,18 @@ export function FormStatusPageUpdate() {
           slug: statusPage.slug,
           description: statusPage.description,
           icon: statusPage.icon ?? undefined,
+          logo: statusPage.logo ?? undefined,
         }}
         onSubmit={async (values) => {
+          const iconChanged = values.icon !== (statusPage.icon ?? undefined);
+          const logoChanged = values.logo !== (statusPage.logo ?? undefined);
           await updateStatusPageMutation.mutateAsync({
             id: Number.parseInt(id),
             title: values.title,
             slug: values.slug,
             description: values.description ?? "",
-            icon: values.icon ?? "",
+            ...(iconChanged ? { icon: values.icon ?? "" } : {}),
+            ...(logoChanged ? { logo: values.logo ?? "" } : {}),
           });
         }}
       />
@@ -137,6 +141,7 @@ export function FormStatusPageUpdate() {
           forceTheme: statusPage.forceTheme ?? "system",
           configuration: {
             theme: statusPage.configuration?.theme ?? "default",
+            showTitle: statusPage.configuration?.showTitle ?? true,
           },
         }}
         onSubmit={async (values) => {

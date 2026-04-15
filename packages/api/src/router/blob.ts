@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import { z } from "zod";
 
 import { TRPCError } from "@trpc/server";
@@ -11,6 +10,7 @@ const ALLOWED_EXTENSIONS = new Set([
   ".gif",
   ".webp",
   ".ico",
+  ".svg",
 ]);
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -73,13 +73,15 @@ export const blobRouter = createTRPCRouter({
         });
       }
 
-      // Verify magic bytes match the claimed extension
-      const detected = detectExtension(buffer);
-      if (!detected) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "File content does not match a supported image format",
-        });
+      // Verify magic bytes match the claimed extension (skip for SVG - text format)
+      if (ext !== ".svg") {
+        const detected = detectExtension(buffer);
+        if (!detected) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "File content does not match a supported image format",
+          });
+        }
       }
 
       // Use Vercel Blob if token is available, otherwise use local filesystem
@@ -93,30 +95,19 @@ export const blobRouter = createTRPCRouter({
         return blob;
       }
 
-      // Local filesystem storage for self-hosted setups
-      const fs = await import("node:fs/promises");
+      // Self-hosted: return data URI so the image is stored inline (no file serving needed)
+      const mimeTypes: Record<string, string> = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".gif": "image/gif",
+        ".webp": "image/webp",
+        ".ico": "image/x-icon",
+        ".svg": "image/svg+xml",
+      };
+      const mime = mimeTypes[ext] || "application/octet-stream";
+      const url = `data:${mime};base64,${base64}`;
 
-      const uploadDir = process.env.UPLOADS_DIR || "/app/uploads";
-      const workspaceDir = path.join(uploadDir, opts.ctx.workspace.slug);
-      await fs.mkdir(workspaceDir, { recursive: true });
-
-      // Content-hash the file to produce a unique, collision-free name
-      const hash = crypto
-        .createHash("sha256")
-        .update(buffer)
-        .digest("hex")
-        .slice(0, 16);
-      const safeName = `${hash}${ext}`;
-
-      const filePath = path.join(workspaceDir, safeName);
-      await fs.writeFile(filePath, buffer, { flag: "wx" }).catch(async (err) => {
-        // wx fails if file exists — that's fine, same content = same hash
-        if (err.code !== "EEXIST") throw err;
-      });
-
-      const baseUrl = process.env.NEXT_PUBLIC_URL || "http://localhost:3000";
-      const url = `${baseUrl}/api/uploads/${opts.ctx.workspace.slug}/${safeName}`;
-
-      return { url, pathname: `${opts.ctx.workspace.slug}/${safeName}` };
+      return { url, pathname: `${opts.ctx.workspace.slug}/${filename}` };
     }),
 });
