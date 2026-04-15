@@ -1,10 +1,6 @@
 "use client";
 
 import { Link } from "@/components/common/link";
-import {
-  type StatusUpdateType,
-  StatusUpdates,
-} from "@/components/status-page/status-updates";
 import { usePathnamePrefix } from "@/hooks/use-pathname-prefix";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@openstatus/api";
@@ -23,21 +19,19 @@ import {
   TooltipTrigger,
 } from "@openstatus/ui/components/ui/tooltip";
 import { cn } from "@openstatus/ui/lib/utils";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { isTRPCClientError } from "@trpc/client";
+import { useQuery } from "@tanstack/react-query";
 import { Menu, MessageCircleMore } from "lucide-react";
 import NextLink from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 type Page = RouterOutputs["statusPage"]["get"];
 
-function useNav() {
+function useNav({ showMonitors = true }: { showMonitors?: boolean } = {}) {
   const pathname = usePathname();
   const prefix = usePathnamePrefix();
 
-  return [
+  const items = [
     {
       label: "Status",
       href: `/${prefix}`,
@@ -48,27 +42,17 @@ function useNav() {
       href: `${prefix ? `/${prefix}` : ""}/events`,
       isActive: pathname.startsWith(`${prefix ? `/${prefix}` : ""}/events`),
     },
-    {
+  ];
+
+  if (showMonitors) {
+    items.push({
       label: "Monitors",
       href: `${prefix ? `/${prefix}` : ""}/monitors`,
       isActive: pathname.startsWith(`${prefix ? `/${prefix}` : ""}/monitors`),
-    },
-  ];
-}
-
-function getStatusUpdateTypes(page: Page): StatusUpdateType[] {
-  if (!page) return [];
-
-  // NOTE: rss or json are not supported because of authentication
-  if (page?.accessType === "email-domain") {
-    return ["email"] as const;
+    });
   }
 
-  if (page?.workspacePlan === "free") {
-    return ["slack", "rss", "json"] as const;
-  }
-
-  return ["email", "slack", "rss", "json"] as const;
+  return items;
 }
 
 export function Header(props: React.ComponentProps<"header">) {
@@ -78,90 +62,60 @@ export function Header(props: React.ComponentProps<"header">) {
     ...trpc.statusPage.get.queryOptions({ slug: domain }),
   });
 
-  const sendPageSubscriptionMutation = useMutation(
-    trpc.emailRouter.sendPageSubscription.mutationOptions({}),
-  );
-
-  const subscribeMutation = useMutation(
-    trpc.statusPage.subscribe.mutationOptions({
-      onSuccess: (id) => {
-        console.log("subscribeMutation onSuccess", id);
-        if (!id) return;
-        sendPageSubscriptionMutation.mutate(
-          { id },
-          {
-            onError: (error) => {
-              if (isTRPCClientError(error)) {
-                toast.error(error.message);
-              } else {
-                toast.error("Failed to subscribe");
-              }
-            },
-          },
-        );
-      },
-    }),
-  );
+  const hasPublicMonitors = page?.monitors?.some((m) => m.public) ?? false;
 
   return (
     <header {...props}>
       <nav className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-3 py-2">
-        {/* NOTE: same width as the `StatusUpdates` button */}
-        <div className="flex w-[150px] shrink-0">
+        <div className="flex shrink-0">
           <div className="flex items-center justify-center">
-            <Button
-              variant="outline"
-              size="icon"
-              className="size-8 overflow-hidden"
-              asChild
+            <Link
+              href={page?.homepageUrl || "/"}
+              target={page?.homepageUrl ? "_blank" : undefined}
+              rel={page?.homepageUrl ? "noreferrer" : undefined}
             >
-              <Link
-                href={page?.homepageUrl || "/"}
-                target={page?.homepageUrl ? "_blank" : undefined}
-                rel={page?.homepageUrl ? "noreferrer" : undefined}
-              >
-                {page?.icon ? (
-                  <img
-                    src={page.icon}
-                    alt={`${page.title} status page`}
-                    className="size-8"
-                  />
-                ) : (
-                  <div className="flex size-8 items-center justify-center font-mono">
-                    {/* NOTE: show the first two letters of the title and if its multiple words, show the first letter of the first two words */}
-                    {page?.title
-                      ?.split(" ")
-                      .map((word) => word.charAt(0))
-                      .slice(0, 2)
-                      .join("")
-                      .toUpperCase()}
-                  </div>
-                )}
-              </Link>
-            </Button>
+              {page?.icon && page.icon.length > 0 ? (
+                <img
+                  src={page.icon}
+                  alt={`${page.title} status page`}
+                  className="h-8 w-auto object-contain"
+                />
+              ) : (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-8 overflow-hidden"
+                  asChild
+                >
+                  <span>
+                    <span className="flex size-8 items-center justify-center font-mono">
+                      {page?.title
+                        ?.split(" ")
+                        .map((word) => word.charAt(0))
+                        .slice(0, 2)
+                        .join("")
+                        .toUpperCase()}
+                    </span>
+                  </span>
+                </Button>
+              )}
+            </Link>
           </div>
         </div>
-        <NavDesktop className="hidden md:flex" />
-        <div className="flex min-w-[150px] items-center justify-end gap-2">
+        <NavDesktop showMonitors={hasPublicMonitors} className="hidden md:flex" />
+        <div className="flex items-center justify-end gap-2">
           {page?.contactUrl ? (
             <GetInTouch buttonType="icon" link={page.contactUrl} />
           ) : null}
-          <StatusUpdates
-            types={getStatusUpdateTypes(page)}
-            onSubscribe={async (email) => {
-              await subscribeMutation.mutateAsync({ slug: domain, email });
-            }}
-            page={page}
-          />
-          <NavMobile className="md:hidden" />
+          <NavMobile showMonitors={hasPublicMonitors} className="md:hidden" />
         </div>
       </nav>
     </header>
   );
 }
 
-function NavDesktop({ className, ...props }: React.ComponentProps<"ul">) {
-  const nav = useNav();
+function NavDesktop({ showMonitors, className, ...props }: React.ComponentProps<"ul"> & { showMonitors: boolean }) {
+  const nav = useNav({ showMonitors });
   return (
     <ul className={cn("flex flex-row gap-0.5", className)} {...props}>
       {nav.map((item) => {
@@ -186,11 +140,12 @@ function NavDesktop({ className, ...props }: React.ComponentProps<"ul">) {
 }
 
 function NavMobile({
+  showMonitors,
   className,
   ...props
-}: React.ComponentProps<typeof Button>) {
+}: React.ComponentProps<typeof Button> & { showMonitors: boolean }) {
   const [open, setOpen] = useState(false);
-  const nav = useNav();
+  const nav = useNav({ showMonitors });
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>

@@ -109,9 +109,20 @@ export default function Page() {
   return (
     <div className="flex flex-col gap-6">
       <Status variant={page.status}>
-        <StatusHeader>
-          <StatusTitle>{page.title}</StatusTitle>
-          <StatusDescription>{page.description}</StatusDescription>
+        <StatusHeader className="flex flex-col gap-2">
+          {page.logo && page.logo.length > 0 ? (
+            <img
+              src={page.logo}
+              alt={page.title}
+              className="max-h-12 w-auto object-contain"
+            />
+          ) : null}
+          {page.configuration?.showTitle !== false ? (
+            <div>
+              <StatusTitle>{page.title}</StatusTitle>
+              <StatusDescription>{page.description}</StatusDescription>
+            </div>
+          ) : null}
         </StatusHeader>
         {events.length > 0 ? (
           <StatusContent>
