@@ -1,4 +1,4 @@
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   check,
   integer,
@@ -60,30 +60,6 @@ export const pageComponent = sqliteTable(
   ],
 );
 
-export const pageComponentRelations = relations(
-  pageComponent,
-  ({ one, many }) => ({
-    workspace: one(workspace, {
-      fields: [pageComponent.workspaceId],
-      references: [workspace.id],
-    }),
-    page: one(page, {
-      fields: [pageComponent.pageId],
-      references: [page.id],
-    }),
-    monitor: one(monitor, {
-      fields: [pageComponent.monitorId],
-      references: [monitor.id],
-    }),
-    group: one(pageComponentGroup, {
-      fields: [pageComponent.groupId],
-      references: [pageComponentGroup.id],
-    }),
-    statusReportsToPageComponents: many(statusReportsToPageComponents),
-    maintenancesToPageComponents: many(maintenancesToPageComponents),
-  }),
-);
-
 export const maintenancesToPageComponents = sqliteTable(
   "maintenance_to_page_component",
   {
@@ -99,20 +75,6 @@ export const maintenancesToPageComponents = sqliteTable(
   },
   (t) => ({
     pk: primaryKey({ columns: [t.maintenanceId, t.pageComponentId] }),
-  }),
-);
-
-export const maintenancesToPageComponentsRelations = relations(
-  maintenancesToPageComponents,
-  ({ one }) => ({
-    maintenance: one(maintenance, {
-      fields: [maintenancesToPageComponents.maintenanceId],
-      references: [maintenance.id],
-    }),
-    pageComponent: one(pageComponent, {
-      fields: [maintenancesToPageComponents.pageComponentId],
-      references: [pageComponent.id],
-    }),
   }),
 );
 
@@ -134,16 +96,3 @@ export const statusReportsToPageComponents = sqliteTable(
   }),
 );
 
-export const statusReportsToPageComponentsRelations = relations(
-  statusReportsToPageComponents,
-  ({ one }) => ({
-    statusReport: one(statusReport, {
-      fields: [statusReportsToPageComponents.statusReportId],
-      references: [statusReport.id],
-    }),
-    pageComponent: one(pageComponent, {
-      fields: [statusReportsToPageComponents.pageComponentId],
-      references: [pageComponent.id],
-    }),
-  }),
-);

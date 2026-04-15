@@ -1,4 +1,4 @@
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   integer,
   primaryKey,
@@ -7,7 +7,6 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 import { monitor } from "../monitors";
-import { maintenancesToPageComponents } from "../page_components";
 import { page } from "../pages";
 import { workspace } from "../workspaces";
 
@@ -54,31 +53,3 @@ export const maintenancesToMonitors = sqliteTable(
   }),
 );
 
-export const maintenancesToMonitorsRelations = relations(
-  maintenancesToMonitors,
-  ({ one }) => ({
-    monitor: one(monitor, {
-      fields: [maintenancesToMonitors.monitorId],
-      references: [monitor.id],
-    }),
-    maintenance: one(maintenance, {
-      fields: [maintenancesToMonitors.maintenanceId],
-      references: [maintenance.id],
-    }),
-  }),
-);
-
-export const maintenanceRelations = relations(maintenance, ({ one, many }) => ({
-  // Legacy relation - code removed, kept for type compatibility only
-  maintenancesToMonitors: many(maintenancesToMonitors),
-  // Primary relation using pageComponents architecture
-  maintenancesToPageComponents: many(maintenancesToPageComponents),
-  page: one(page, {
-    fields: [maintenance.pageId],
-    references: [page.id],
-  }),
-  workspace: one(workspace, {
-    fields: [maintenance.workspaceId],
-    references: [workspace.id],
-  }),
-}));

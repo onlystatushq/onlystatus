@@ -1,4 +1,4 @@
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   integer,
   primaryKey,
@@ -65,27 +65,3 @@ export const notificationsToMonitors = sqliteTable(
   }),
 );
 
-export const notificationsToMonitorsRelation = relations(
-  notificationsToMonitors,
-  ({ one }) => ({
-    monitor: one(monitor, {
-      fields: [notificationsToMonitors.monitorId],
-      references: [monitor.id],
-    }),
-    notification: one(notification, {
-      fields: [notificationsToMonitors.notificationId],
-      references: [notification.id],
-    }),
-  }),
-);
-
-export const notificationRelations = relations(
-  notification,
-  ({ one, many }) => ({
-    workspace: one(workspace, {
-      fields: [notification.workspaceId],
-      references: [workspace.id],
-    }),
-    monitor: many(notificationsToMonitors),
-  }),
-);

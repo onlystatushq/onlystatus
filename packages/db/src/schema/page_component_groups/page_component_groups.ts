@@ -1,7 +1,6 @@
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-import { pageComponent } from "../page_components";
 import { page } from "../pages";
 import { workspace } from "../workspaces";
 
@@ -23,17 +22,3 @@ export const pageComponentGroup = sqliteTable("page_component_groups", {
   ),
 });
 
-export const pageComponentGroupRelations = relations(
-  pageComponentGroup,
-  ({ one, many }) => ({
-    workspace: one(workspace, {
-      fields: [pageComponentGroup.workspaceId],
-      references: [workspace.id],
-    }),
-    page: one(page, {
-      fields: [pageComponentGroup.pageId],
-      references: [page.id],
-    }),
-    pageComponents: many(pageComponent),
-  }),
-);

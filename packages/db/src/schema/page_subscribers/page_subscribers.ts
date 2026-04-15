@@ -1,4 +1,4 @@
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 import { page } from "../pages";
@@ -23,9 +23,3 @@ export const pageSubscriber = sqliteTable("page_subscriber", {
   ),
 });
 
-export const pageSubscriberRelation = relations(pageSubscriber, ({ one }) => ({
-  page: one(page, {
-    fields: [pageSubscriber.pageId],
-    references: [page.id],
-  }),
-}));

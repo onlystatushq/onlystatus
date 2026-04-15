@@ -22,3 +22,4 @@ export * from "./api-keys";
 export * from "./page_components";
 export * from "./page_component_groups";
 export * from "./cert_notification/cert_notification";
+export * from "./relations";

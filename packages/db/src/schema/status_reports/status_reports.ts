@@ -1,4 +1,4 @@
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   integer,
   primaryKey,
@@ -7,7 +7,6 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 import { monitor } from "../monitors";
-import { statusReportsToPageComponents } from "../page_components";
 import { page } from "../pages";
 import { workspace } from "../workspaces";
 
@@ -53,35 +52,6 @@ export const statusReportUpdate = sqliteTable("status_report_update", {
   ),
 });
 
-export const StatusReportRelations = relations(
-  statusReport,
-  ({ one, many }) => ({
-    // Legacy relation - code removed, kept for type compatibility only
-    monitorsToStatusReports: many(monitorsToStatusReport),
-    // Primary relation using pageComponents architecture
-    statusReportsToPageComponents: many(statusReportsToPageComponents),
-    page: one(page, {
-      fields: [statusReport.pageId],
-      references: [page.id],
-    }),
-    statusReportUpdates: many(statusReportUpdate),
-    workspace: one(workspace, {
-      fields: [statusReport.workspaceId],
-      references: [workspace.id],
-    }),
-  }),
-);
-
-export const statusReportUpdateRelations = relations(
-  statusReportUpdate,
-  ({ one }) => ({
-    statusReport: one(statusReport, {
-      fields: [statusReportUpdate.statusReportId],
-      references: [statusReport.id],
-    }),
-  }),
-);
-
 /**
  * @deprecated Legacy relation table - code removed, table exists but completely unused
  * All code now uses statusReportsToPageComponents table instead
@@ -102,20 +72,6 @@ export const monitorsToStatusReport = sqliteTable(
   },
   (t) => ({
     pk: primaryKey({ columns: [t.monitorId, t.statusReportId] }),
-  }),
-);
-
-export const monitorsToStatusReportRelations = relations(
-  monitorsToStatusReport,
-  ({ one }) => ({
-    monitor: one(monitor, {
-      fields: [monitorsToStatusReport.monitorId],
-      references: [monitor.id],
-    }),
-    statusReport: one(statusReport, {
-      fields: [monitorsToStatusReport.statusReportId],
-      references: [statusReport.id],
-    }),
   }),
 );
 

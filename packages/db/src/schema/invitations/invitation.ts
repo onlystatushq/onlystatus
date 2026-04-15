@@ -1,4 +1,4 @@
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 import { workspace, workspaceRole } from "../workspaces";
@@ -16,9 +16,3 @@ export const invitation = sqliteTable("invitation", {
   acceptedAt: integer("accepted_at", { mode: "timestamp" }),
 });
 
-export const invitationRelations = relations(invitation, ({ one }) => ({
-  workspace: one(workspace, {
-    fields: [invitation.workspaceId],
-    references: [workspace.id],
-  }),
-}));

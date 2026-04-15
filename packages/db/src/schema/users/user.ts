@@ -1,4 +1,4 @@
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   integer,
   primaryKey,
@@ -41,10 +41,6 @@ export const user = sqliteTable("user", {
   onboardingCompleted: integer("onboarding_completed").default(0),
 });
 
-export const userRelations = relations(user, ({ many }) => ({
-  usersToWorkspaces: many(usersToWorkspaces),
-}));
-
 export const usersToWorkspaces = sqliteTable(
   "users_to_workspaces",
   {
@@ -61,20 +57,6 @@ export const usersToWorkspaces = sqliteTable(
   },
   (t) => ({
     pk: primaryKey({ columns: [t.userId, t.workspaceId] }),
-  }),
-);
-
-export const usersToWorkspaceRelations = relations(
-  usersToWorkspaces,
-  ({ one }) => ({
-    workspace: one(workspace, {
-      fields: [usersToWorkspaces.workspaceId],
-      references: [workspace.id],
-    }),
-    user: one(user, {
-      fields: [usersToWorkspaces.userId],
-      references: [user.id],
-    }),
   }),
 );
 
