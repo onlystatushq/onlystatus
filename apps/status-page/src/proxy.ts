@@ -150,6 +150,15 @@ export default auth(async (req) => {
   // Hostname-based routing (subdomain or custom domain): prepend slug to path
   // Path-based routing: slug is already in the URL, no rewrite needed
   if (type === "hostname") {
+    // Guard against double-rewrite: x-forwarded-host persists across internal
+    // rewrites in Next.js standalone mode, re-triggering subdomain detection.
+    // If the path already starts with the slug, the rewrite already happened.
+    if (
+      url.pathname === `/${_page.slug}` ||
+      url.pathname.startsWith(`/${_page.slug}/`)
+    ) {
+      return response;
+    }
     const rewriteUrl = new URL(
       `/${_page.slug}${url.pathname === "/" ? "" : url.pathname}`,
       req.url,

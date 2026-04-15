@@ -76,7 +76,7 @@ export default async function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script src="/api/__env" />
+        <script src="/api/env" />
       </head>
       <body
         className={cn(

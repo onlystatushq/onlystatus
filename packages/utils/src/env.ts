@@ -8,7 +8,7 @@ type EnvKey =
 /**
  * Get a public env var at runtime.
  * Server: reads process.env directly.
- * Client: reads from window.__ENV (injected via /api/__env), falls back to process.env.
+ * Client: reads from window.__ENV (injected via /api/env), falls back to process.env.
  */
 export function getEnv(key: EnvKey): string | undefined {
   if (typeof window !== "undefined" && window.__ENV) {
