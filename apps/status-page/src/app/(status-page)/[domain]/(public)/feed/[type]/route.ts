@@ -32,7 +32,17 @@ export async function GET(
     if (_page.accessType === "password") {
       const url = new URL(_request.url);
       const password = url.searchParams.get("pw");
-      if (password !== _page.password) return unauthorized();
+      if (!password) return unauthorized();
+      try {
+        await queryClient.fetchQuery(
+          trpc.statusPage.verifyPasswordQuery.queryOptions({
+            slug: domain,
+            password,
+          }),
+        );
+      } catch {
+        return unauthorized();
+      }
     }
 
     if (_page.accessType === "email-domain") {

@@ -32,9 +32,7 @@ function getUpdateLink(type: "rss" | "json" | "atom", page?: Page | null) {
     customDomain: page?.customDomain,
   });
 
-  return `${baseUrl}/feed/${type}${
-    page?.accessType === "password" ? `?pw=${page?.password}` : ""
-  }`;
+  return `${baseUrl}/feed/${type}`;
 }
 
 // TODO: use domain instead of openstatus subdomain if available

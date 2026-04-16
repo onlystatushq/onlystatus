@@ -1214,6 +1214,40 @@ export const statusPageRouter = createTRPCRouter({
       return true;
     }),
 
+  // Query variant for server-side feed routes (queryClient.fetchQuery needs a query, not a mutation)
+  verifyPasswordQuery: publicProcedure
+    .input(z.object({ slug: z.string().toLowerCase(), password: z.string() }))
+    .query(async (opts) => {
+      if (!opts.input.slug) return null;
+
+      const _page = await opts.ctx.db.query.page.findFirst({
+        where: sql`lower(${page.slug}) = ${opts.input.slug} OR  lower(${page.customDomain}) = ${opts.input.slug}`,
+      });
+
+      if (!_page) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Page not found",
+        });
+      }
+
+      if (_page.accessType !== "password") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Page is not configured to allow password authentication",
+        });
+      }
+
+      if (_page.password !== opts.input.password) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Invalid password",
+        });
+      }
+
+      return true;
+    }),
+
   getSubscriberByToken: publicProcedure
     .input(
       z.object({ token: z.string().uuid(), domain: z.string().toLowerCase() }),
