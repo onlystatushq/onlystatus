@@ -1,7 +1,13 @@
-# Production overlay - use with: docker compose -f docker-compose.yaml -f docker-compose.prod.yml up -d
+# Production deployment - standalone compose with pre-built GHCR images.
 #
-# Adds resource limits, logging rotation, security hardening, and production NODE_ENV.
-# For reverse proxy and TLS setup, see docs/DEPLOYMENT.md.
+# Usage: docker compose -f docker-compose.prod.yml up -d
+#
+# Requires:
+#   - .env.docker with your configuration (copy from .env.docker.example)
+#   - ./packages/tinybird/ directory (for tinybird-deploy schema files)
+#   - ./scripts/ directory (for tinybird-deploy.sh)
+#   - ./config/clickhouse/ directory (for system-log-ttl.xml)
+#   - ./data/ directory (for workflow data)
 
 x-security: &security
     security_opt:
@@ -15,64 +21,371 @@ x-logging: &logging
         max-size: "10m"
         max-file: "3"
 
+networks:
+    onlystatus:
+        driver: bridge
+        name: onlystatus
+
+volumes:
+    libsql-data:
+        name: onlystatus-libsql-data
+    clickhouse-data:
+        name: onlystatus-clickhouse-data
+    tinybird-data:
+        name: onlystatus-tinybird-data
+    tinybird-auth:
+        name: onlystatus-tinybird-auth
+    uploads:
+        name: onlystatus-uploads
+
 services:
-    workflows:
-        <<: *security
-        mem_limit: 512M
-        logging: *logging
-
-    server:
-        <<: *security
-        mem_limit: 512M
-        logging: *logging
-
-    checker:
-        <<: *security
-        mem_limit: 256M
-        logging: *logging
-
-    dashboard:
-        <<: *security
-        mem_limit: 1G
-        environment:
-            - NODE_ENV=production
-            - NEXT_PUBLIC_ALLOW_PUBLIC_REGISTRATION=false
-        logging: *logging
-
-    status-page:
-        <<: *security
-        mem_limit: 512M
-        environment:
-            - NODE_ENV=production
-        logging: *logging
-
     libsql:
+        container_name: onlystatus-libsql
+        image: ghcr.io/tursodatabase/libsql-server:v0.24.33
+        networks:
+            - onlystatus
+        volumes:
+            - libsql-data:/var/lib/sqld
+        environment:
+            - SQLD_NODE=primary
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    'perl -e ''use IO::Socket::INET; exit(IO::Socket::INET->new(PeerAddr=>"127.0.0.1:8080",Timeout=>1) ? 0 : 1);''',
+                ]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+            start_period: 10s
         security_opt:
             - no-new-privileges:true
         mem_limit: 512M
         logging: *logging
+        restart: unless-stopped
 
     tinybird-local:
+        container_name: onlystatus-tinybird
+        image: tinybirdco/tinybird-local:latest
+        platform: linux/amd64
+        networks:
+            - onlystatus
+        volumes:
+            - clickhouse-data:/var/lib/clickhouse
+            - tinybird-data:/var/lib/tinybird
+            - tinybird-auth:/auth
+            - ./config/clickhouse/system-log-ttl.xml:/etc/clickhouse-server/config.d/system-log-ttl.xml:ro
+        environment:
+            - COMPATIBILITY_MODE=1
+        entrypoint: ["/bin/bash", "-c"]
+        command:
+            - |
+                (while [ ! -f /app/.tinyb ]; do sleep 1; done; cp /app/.tinyb /auth/.tinyb) &
+                exec /usr/bin/supervisord
+        healthcheck:
+            test: ["CMD", "curl", "-f", "http://localhost:7181/"]
+            interval: 15s
+            timeout: 5s
+            retries: 5
+            start_period: 20s
         security_opt:
             - no-new-privileges:true
         # ClickHouse needs ~3GB with all materialized views active.
         # Reduce to 2G only if you have fewer than 20 monitors.
         mem_limit: 3G
         logging: *logging
+        restart: unless-stopped
 
     tinybird-deploy:
+        container_name: onlystatus-tinybird-deploy
+        image: tinybirdco/tinybird-cli-docker:latest
+        platform: linux/amd64
+        networks:
+            - onlystatus
+        volumes:
+            - tinybird-auth:/auth:ro
+            - ./packages/tinybird:/mnt/data:ro
+            - ./scripts:/scripts:ro
+        environment:
+            - TINYBIRD_HOST=http://tinybird-local:7181
+            - AUTH_FILE=/auth/.tinyb
+        depends_on:
+            tinybird-local:
+                condition: service_healthy
+        entrypoint: ["sh", "/scripts/tinybird-deploy.sh"]
         logging: *logging
+        restart: "no"
 
     db-migrate:
+        container_name: onlystatus-db-migrate
+        image: ghcr.io/onlystatushq/onlystatus/db-migrate:latest
+        networks:
+            - onlystatus
+        working_dir: /app/packages/db
+        entrypoint: ["/bin/sh", "-c", "bun x drizzle-kit push --force"]
+        environment:
+            - DATABASE_URL=http://libsql:8080
+            - DATABASE_AUTH_TOKEN=dummy
+            - CLICKHOUSE_URL=
+            - CLICKHOUSE_USERNAME=
+            - CLICKHOUSE_PASSWORD=
+        depends_on:
+            libsql:
+                condition: service_healthy
         logging: *logging
+        restart: "no"
+
+    workflows:
+        container_name: onlystatus-workflows
+        image: ghcr.io/onlystatushq/onlystatus/workflows:latest
+        networks:
+            - onlystatus
+        volumes:
+            - ./data:/app/data
+        env_file:
+            - .env.docker
+        environment:
+            - DATABASE_URL=http://libsql:8080
+            - PORT=3000
+        depends_on:
+            libsql:
+                condition: service_healthy
+            db-migrate:
+                condition: service_completed_successfully
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    'perl -e ''use IO::Socket::INET; exit(IO::Socket::INET->new(PeerAddr=>"127.0.0.1:3000",Timeout=>1) ? 0 : 1);''',
+                ]
+            interval: 15s
+            timeout: 10s
+            retries: 3
+            start_period: 30s
+        <<: *security
+        mem_limit: 512M
+        logging: *logging
+        restart: unless-stopped
+
+    server:
+        container_name: onlystatus-server
+        image: ghcr.io/onlystatushq/onlystatus/server:latest
+        networks:
+            - onlystatus
+        ports:
+            - "${SERVER_PORT:-3001}:3000"
+        env_file:
+            - .env.docker
+        environment:
+            - DATABASE_URL=http://libsql:8080
+            - CHECKER_URL=http://checker:8080
+            - PORT=3000
+        depends_on:
+            workflows:
+                condition: service_healthy
+            libsql:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD-SHELL", "curl -f http://localhost:3000/ping || exit 1"]
+            interval: 15s
+            timeout: 10s
+            retries: 3
+            start_period: 30s
+        <<: *security
+        mem_limit: 512M
+        logging: *logging
+        restart: unless-stopped
+
+    checker:
+        container_name: onlystatus-checker
+        image: ghcr.io/onlystatushq/onlystatus/checker:latest
+        networks:
+            - onlystatus
+        ports:
+            - "${CHECKER_PORT:-8082}:8080"
+        env_file:
+            - .env.docker
+        volumes:
+            - tinybird-auth:/auth:ro
+        environment:
+            - CLOUD_PROVIDER=docker
+            - REGION=local
+            - PORT=8080
+            - TINYBIRD_URL=http://tinybird-local:7181
+            - TINYBIRD_AUTH_FILE=/auth/.tinyb
+            - WORKFLOWS_URL=http://workflows:3000
+            - GIN_MODE=release
+        depends_on:
+            tinybird-deploy:
+                condition: service_completed_successfully
+        healthcheck:
+            test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/health || exit 1"]
+            interval: 15s
+            timeout: 10s
+            retries: 3
+            start_period: 15s
+        <<: *security
+        mem_limit: 256M
+        logging: *logging
+        restart: unless-stopped
+
+    private-location:
+        container_name: onlystatus-private-location
+        image: ghcr.io/onlystatushq/onlystatus/private-location:latest
+        networks:
+            - onlystatus
+        ports:
+            - "${PRIVATE_LOCATION_PORT:-8081}:8080"
+        env_file:
+            - .env.docker
+        volumes:
+            - tinybird-auth:/auth:ro
+        environment:
+            - DB_URL=http://libsql:8080
+            - TINYBIRD_URL=http://tinybird-local:7181
+            - TINYBIRD_AUTH_FILE=/auth/.tinyb
+            - WORKFLOWS_URL=http://workflows:3000
+            - GIN_MODE=release
+            - PORT=8080
+        depends_on:
+            server:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/health || exit 1"]
+            interval: 15s
+            timeout: 10s
+            retries: 3
+            start_period: 30s
+        <<: *security
+        mem_limit: 256M
+        logging: *logging
+        restart: unless-stopped
 
     cron:
+        container_name: onlystatus-cron
+        image: alpine:3.21
+        networks:
+            - onlystatus
+        env_file:
+            - .env.docker
+        entrypoint: /bin/sh
+        command:
+            - -c
+            - |
+                apk add --no-cache curl > /dev/null 2>&1
+                CRON_URL="http://workflows:3000/cron/checker"
+                AUTH="$$CRON_SECRET"
+                echo "* * * * * curl -sf -H 'authorization: '$$AUTH $$CRON_URL/1m" > /etc/crontabs/root
+                echo "*/5 * * * * curl -sf -H 'authorization: '$$AUTH $$CRON_URL/5m" >> /etc/crontabs/root
+                echo "*/10 * * * * curl -sf -H 'authorization: '$$AUTH $$CRON_URL/10m" >> /etc/crontabs/root
+                echo "*/30 * * * * curl -sf -H 'authorization: '$$AUTH $$CRON_URL/30m" >> /etc/crontabs/root
+                echo "0 * * * * curl -sf -H 'authorization: '$$AUTH $$CRON_URL/1h" >> /etc/crontabs/root
+                crond -f -l 6
+        depends_on:
+            workflows:
+                condition: service_healthy
+        # crond needs capabilities to fork/exec jobs - do not use cap_drop: ALL
         security_opt:
             - no-new-privileges:true
         mem_limit: 64M
         logging: *logging
+        restart: unless-stopped
 
-    private-location:
+    dashboard:
+        container_name: onlystatus-dashboard
+        image: ghcr.io/onlystatushq/onlystatus/dashboard:latest
+        networks:
+            - onlystatus
+        ports:
+            - "${DASHBOARD_PORT:-3002}:3000"
+        env_file:
+            - .env.docker
+        volumes:
+            - tinybird-auth:/auth:ro
+            - uploads:/app/uploads
+        environment:
+            - DATABASE_URL=http://libsql:8080
+            - TINYBIRD_URL=http://tinybird-local:7181
+            - TINYBIRD_AUTH_FILE=/auth/.tinyb
+            - PORT=3000
+            - HOSTNAME=0.0.0.0
+            - NODE_ENV=production
+            - AUTH_TRUST_HOST=true
+            - NEXT_PUBLIC_URL=${NEXT_PUBLIC_URL:-http://localhost:3002}
+            - NEXT_PUBLIC_STATUS_PAGE_BASE_URL=${NEXT_PUBLIC_STATUS_PAGE_BASE_URL:-http://localhost:3003}
+            - NEXT_PUBLIC_ALLOW_PUBLIC_REGISTRATION=${ALLOW_PUBLIC_REGISTRATION:-false}
+            - NEXT_PUBLIC_SHOW_GITHUB_NAV=${NEXT_PUBLIC_SHOW_GITHUB_NAV:-true}
+            - NEXT_PUBLIC_GITHUB_URL=${NEXT_PUBLIC_GITHUB_URL:-https://github.com/onlystatushq/onlystatus}
+        entrypoint: ["/bin/sh", "-c"]
+        command:
+            - |
+                export TINY_BIRD_API_KEY=$$(node -e 'try{process.stdout.write(JSON.parse(require("fs").readFileSync("/auth/.tinyb","utf-8")).token)}catch(e){}' 2>/dev/null)
+                exec node server.js
+        depends_on:
+            workflows:
+                condition: service_healthy
+            libsql:
+                condition: service_healthy
+            server:
+                condition: service_healthy
+            tinybird-deploy:
+                condition: service_completed_successfully
+        healthcheck:
+            test: ["CMD-SHELL", "curl -f http://localhost:3000/ || exit 1"]
+            interval: 15s
+            timeout: 10s
+            retries: 3
+            start_period: 45s
         <<: *security
-        mem_limit: 256M
+        mem_limit: 1G
         logging: *logging
+        restart: unless-stopped
+
+    status-page:
+        container_name: onlystatus-status-page
+        image: ghcr.io/onlystatushq/onlystatus/status-page:latest
+        networks:
+            - onlystatus
+        ports:
+            - "${STATUS_PAGE_PORT:-3003}:3000"
+        env_file:
+            - .env.docker
+        volumes:
+            - tinybird-auth:/auth:ro
+        environment:
+            - DATABASE_URL=http://libsql:8080
+            - TINYBIRD_URL=http://tinybird-local:7181
+            - TINYBIRD_AUTH_FILE=/auth/.tinyb
+            - PORT=3000
+            - HOSTNAME=0.0.0.0
+            - NODE_ENV=production
+            - AUTH_TRUST_HOST=true
+            - NEXT_PUBLIC_URL=${NEXT_PUBLIC_URL:-http://localhost:3002}
+            - NEXT_PUBLIC_STATUS_PAGE_BASE_URL=${NEXT_PUBLIC_STATUS_PAGE_BASE_URL:-http://localhost:3003}
+            - NEXT_PUBLIC_ALLOW_PUBLIC_REGISTRATION=${ALLOW_PUBLIC_REGISTRATION:-false}
+            - NEXT_PUBLIC_SHOW_GITHUB_NAV=${NEXT_PUBLIC_SHOW_GITHUB_NAV:-true}
+            - NEXT_PUBLIC_GITHUB_URL=${NEXT_PUBLIC_GITHUB_URL:-https://github.com/onlystatushq/onlystatus}
+        entrypoint: ["/bin/sh", "-c"]
+        command:
+            - |
+                export TINY_BIRD_API_KEY=$$(node -e 'try{process.stdout.write(JSON.parse(require("fs").readFileSync("/auth/.tinyb","utf-8")).token)}catch(e){}' 2>/dev/null)
+                exec node server.js
+        depends_on:
+            workflows:
+                condition: service_healthy
+            libsql:
+                condition: service_healthy
+            server:
+                condition: service_healthy
+            tinybird-deploy:
+                condition: service_completed_successfully
+        healthcheck:
+            test: ["CMD-SHELL", "curl -f http://localhost:3000/ || exit 1"]
+            interval: 15s
+            timeout: 10s
+            retries: 3
+            start_period: 45s
+        <<: *security
+        mem_limit: 512M
+        logging: *logging
+        restart: unless-stopped
