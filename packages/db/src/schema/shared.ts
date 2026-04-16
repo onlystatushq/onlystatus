@@ -174,25 +174,29 @@ export const selectPublicPageLightSchemaWithRelation = selectPageSchema
     password: true,
   });
 
-export const selectPublicPageSchemaWithRelation = selectPageSchema.omit({ password: true }).extend({
-  monitorGroups: selectMonitorGroupSchema.array().prefault([]),
-  // TODO: include status of the monitor
-  monitors: selectPublicMonitorWithStatusSchema.array(),
-  pageComponents: selectPageComponentWithMonitorRelation.array().prefault([]),
-  pageComponentGroups: selectPageComponentGroupSchema.array().prefault([]),
-  trackers: trackersSchema,
-  lastEvents: z.array(statusPageEventSchema),
-  openEvents: z.array(statusPageEventSchema),
-  statusReports: z.array(selectStatusReportPageSchema),
-  incidents: z.array(selectIncidentSchema),
-  maintenances: z.array(selectMaintenancePageSchema),
-  status: z.enum(["success", "degraded", "error", "info"]).prefault("success"),
-  workspacePlan: workspacePlanSchema
-    .nullable()
-    .prefault("free")
-    .transform((val) => val ?? "free"),
-  whiteLabel: z.boolean().prefault(false),
-});
+export const selectPublicPageSchemaWithRelation = selectPageSchema
+  .extend({
+    monitorGroups: selectMonitorGroupSchema.array().prefault([]),
+    // TODO: include status of the monitor
+    monitors: selectPublicMonitorWithStatusSchema.array(),
+    pageComponents: selectPageComponentWithMonitorRelation.array().prefault([]),
+    pageComponentGroups: selectPageComponentGroupSchema.array().prefault([]),
+    trackers: trackersSchema,
+    lastEvents: z.array(statusPageEventSchema),
+    openEvents: z.array(statusPageEventSchema),
+    statusReports: z.array(selectStatusReportPageSchema),
+    incidents: z.array(selectIncidentSchema),
+    maintenances: z.array(selectMaintenancePageSchema),
+    status: z.enum(["success", "degraded", "error", "info"]).prefault("success"),
+    workspacePlan: workspacePlanSchema
+      .nullable()
+      .prefault("free")
+      .transform((val) => val ?? "free"),
+    whiteLabel: z.boolean().prefault(false),
+  })
+  .omit({
+    password: true,
+  });
 
 export type StatusReportWithUpdates = z.infer<
   typeof selectStatusReportPageSchema
