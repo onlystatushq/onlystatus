@@ -74,6 +74,7 @@ export const legacy_selectPublicPageSchemaWithRelation = selectPageSchema
   .omit({
     // workspaceId: true,
     id: true,
+    password: true,
   });
 
 const selectPublicMonitorWithStatusSchema = selectPublicMonitorBaseSchema
@@ -170,9 +171,10 @@ export const selectPublicPageLightSchemaWithRelation = selectPageSchema
   })
   .omit({
     id: true,
+    password: true,
   });
 
-export const selectPublicPageSchemaWithRelation = selectPageSchema.extend({
+export const selectPublicPageSchemaWithRelation = selectPageSchema.omit({ password: true }).extend({
   monitorGroups: selectMonitorGroupSchema.array().prefault([]),
   // TODO: include status of the monitor
   monitors: selectPublicMonitorWithStatusSchema.array(),

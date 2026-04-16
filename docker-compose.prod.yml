@@ -1,73 +1,63 @@
 # Production overlay - use with: docker compose -f docker-compose.yaml -f docker-compose.prod.yml up -d
 #
-# Adds resource limits, logging rotation, and production NODE_ENV.
+# Adds resource limits, logging rotation, security hardening, and production NODE_ENV.
 # For reverse proxy and TLS setup, see docs/DEPLOYMENT.md.
+
+x-security: &security
+    security_opt:
+        - no-new-privileges:true
+    cap_drop:
+        - ALL
+
+x-logging: &logging
+    driver: json-file
+    options:
+        max-size: "10m"
+        max-file: "3"
 
 services:
     workflows:
+        <<: *security
         mem_limit: 512M
-        logging:
-            driver: json-file
-            options:
-                max-size: "10m"
-                max-file: "3"
+        logging: *logging
 
     server:
+        <<: *security
         mem_limit: 512M
-        logging:
-            driver: json-file
-            options:
-                max-size: "10m"
-                max-file: "3"
+        logging: *logging
 
     checker:
+        <<: *security
         mem_limit: 256M
-        logging:
-            driver: json-file
-            options:
-                max-size: "10m"
-                max-file: "3"
+        logging: *logging
 
     dashboard:
+        <<: *security
         mem_limit: 1G
         environment:
             - NODE_ENV=production
-        logging:
-            driver: json-file
-            options:
-                max-size: "10m"
-                max-file: "3"
+        logging: *logging
 
     status-page:
+        <<: *security
         mem_limit: 512M
         environment:
             - NODE_ENV=production
-        logging:
-            driver: json-file
-            options:
-                max-size: "10m"
-                max-file: "3"
+        logging: *logging
 
     libsql:
+        security_opt:
+            - no-new-privileges:true
         mem_limit: 512M
-        logging:
-            driver: json-file
-            options:
-                max-size: "10m"
-                max-file: "3"
+        logging: *logging
 
     tinybird-local:
+        security_opt:
+            - no-new-privileges:true
         mem_limit: 2G
-        logging:
-            driver: json-file
-            options:
-                max-size: "10m"
-                max-file: "3"
+        logging: *logging
 
     private-location:
+        <<: *security
         mem_limit: 256M
-        logging:
-            driver: json-file
-            options:
-                max-size: "10m"
-                max-file: "3"
+        logging: *logging

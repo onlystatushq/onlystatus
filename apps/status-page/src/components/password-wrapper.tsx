@@ -14,7 +14,7 @@ export function PasswordWrapper({ children }: { children?: React.ReactNode }) {
       const key = createProtectedCookieKey(domain);
       document.cookie = `${key}=${password}; path=/; expires=${new Date(
         Date.now() + 1000 * 60 * 60 * 24 * 30,
-      ).toUTCString()}`;
+      ).toUTCString()}; Secure; SameSite=Strict`;
       setPassword(null);
     }
   }, [password, domain, setPassword]);

@@ -32,7 +32,6 @@ export async function GET(
     if (_page.accessType === "password") {
       const url = new URL(_request.url);
       const password = url.searchParams.get("pw");
-      console.log({ url, _page, password });
       if (password !== _page.password) return unauthorized();
     }
 

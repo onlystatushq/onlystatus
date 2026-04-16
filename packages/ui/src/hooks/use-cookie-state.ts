@@ -16,7 +16,7 @@ export function useCookieState<T extends string>(
         date.setTime(date.getTime() + 365 * 24 * 60 * 60 * 1000); // in one year
         document.cookie = `${name}=${value}; path=/; expires=${
           config?.expires ?? date.toUTCString()
-        }`;
+        }; Secure; SameSite=Strict`;
         setState(value);
       }
     },

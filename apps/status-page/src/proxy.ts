@@ -25,13 +25,6 @@ export default auth(async (req) => {
   const pathnames = url.pathname.split("/");
 
   const subdomain = getValidSubdomain(effectiveHost);
-  console.log({
-    hostnames,
-    pathnames,
-    host,
-    urlHost: url.host,
-    subdomain,
-  });
 
   if (subdomain !== null) {
     // Subdomain detected (either a slug or a full custom domain)
@@ -44,8 +37,6 @@ export default auth(async (req) => {
     prefix = pathnames[1]?.toLowerCase() ?? "";
     type = "pathname";
   }
-
-  console.log({ pathname: url.pathname, type, prefix, subdomain });
 
   // No slug resolved (root URL with no subdomain/path) — pass through
   if (!prefix) {
@@ -68,8 +59,6 @@ export default auth(async (req) => {
 
   const _page = validation.data;
 
-  console.log({ slug: _page?.slug, customDomain: _page?.customDomain });
-
   if (_page?.accessType === "password") {
     const protectedCookie = cookies.get(createProtectedCookieKey(_page.slug));
     const cookiePassword = protectedCookie ? protectedCookie.value : undefined;
@@ -87,7 +76,6 @@ export default auth(async (req) => {
             redirect,
           )}`,
         );
-        console.log("redirect to /login", url.toString());
         return NextResponse.redirect(url);
       }
 
@@ -108,7 +96,6 @@ export default auth(async (req) => {
       // custom domain redirect
       if (_page.customDomain && type === "hostname" && effectiveHost.replace(/:\d+$/, "") === _page.customDomain) {
         const url = new URL(`https://${_page.customDomain}${redirect ?? "/"}`);
-        console.log("redirect to /", url.toString());
         return NextResponse.redirect(url);
       }
 

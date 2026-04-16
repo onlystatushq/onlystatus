@@ -29,7 +29,7 @@ export function WorkspaceSwitcher() {
   if (!workspace) return null;
 
   function handleClick(slug: string) {
-    document.cookie = `workspace-slug=${slug}; path=/;`;
+    document.cookie = `workspace-slug=${slug}; path=/; Secure; SameSite=Lax`;
     window.location.href = "/overview";
   }
 

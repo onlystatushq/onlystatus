@@ -28,7 +28,7 @@ export function Client() {
     trpc.invitation.accept.mutationOptions({
       onSuccess: (workspace) => {
         if (!workspace) return;
-        document.cookie = `workspace-slug=${workspace.slug}; path=/;`;
+        document.cookie = `workspace-slug=${workspace.slug}; path=/; Secure; SameSite=Lax`;
         window.location.href = "/overview";
       },
     }),

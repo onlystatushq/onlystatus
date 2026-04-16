@@ -1115,34 +1115,25 @@ export const statusPageRouter = createTRPCRouter({
         where: sql`lower(${page.slug}) = ${opts.input.slug} OR  lower(${page.customDomain}) = ${opts.input.slug}`,
       });
 
-      if (!_page) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Page not found",
-        });
-      }
+      const validationFailed = new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Email domain validation failed",
+      });
 
-      if (_page.accessType !== "email-domain") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message:
-            "Page is not configured to allow email domain authentication",
-        });
+      if (!_page || _page.accessType !== "email-domain") {
+        throw validationFailed;
       }
 
       const allowedDomains = _page.authEmailDomains?.split(",") ?? [];
 
       if (!allowedDomains.includes(opts.input.email.split("@")[1])) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Invalid email domain",
-        });
+        throw validationFailed;
       }
 
       return {
         email: opts.input.email,
         slug: opts.input.slug,
-        page: _page,
+        page: { title: _page.title },
       };
     }),
 
