@@ -146,11 +146,8 @@ export default auth(async (req) => {
     ) {
       return response;
     }
-    const rewriteUrl = new URL(
-      `/${_page.slug}${url.pathname === "/" ? "" : url.pathname}`,
-      req.url,
-    );
-    rewriteUrl.search = url.search;
+    const rewriteUrl = req.nextUrl.clone();
+    rewriteUrl.pathname = `/${_page.slug}${url.pathname === "/" ? "" : url.pathname}`;
     return NextResponse.rewrite(rewriteUrl);
   }
 
