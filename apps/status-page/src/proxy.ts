@@ -146,8 +146,8 @@ export default auth(async (req) => {
     ) {
       return response;
     }
-    const rewriteUrl = req.nextUrl.clone();
-    rewriteUrl.pathname = `/${_page.slug}${url.pathname === "/" ? "" : url.pathname}`;
+    const rewritePath = `/${_page.slug}${url.pathname === "/" ? "" : url.pathname}`;
+    const rewriteUrl = new URL(`${rewritePath}${url.search}`, `http://localhost:${process.env.PORT || 3000}`);
     return NextResponse.rewrite(rewriteUrl);
   }
 
