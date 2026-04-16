@@ -36,6 +36,7 @@ services:
         mem_limit: 1G
         environment:
             - NODE_ENV=production
+            - NEXT_PUBLIC_ALLOW_PUBLIC_REGISTRATION=false
         logging: *logging
 
     status-page:
@@ -54,7 +55,21 @@ services:
     tinybird-local:
         security_opt:
             - no-new-privileges:true
-        mem_limit: 2G
+        # ClickHouse needs ~3GB with all materialized views active.
+        # Reduce to 2G only if you have fewer than 20 monitors.
+        mem_limit: 3G
+        logging: *logging
+
+    tinybird-deploy:
+        logging: *logging
+
+    db-migrate:
+        logging: *logging
+
+    cron:
+        security_opt:
+            - no-new-privileges:true
+        mem_limit: 64M
         logging: *logging
 
     private-location:
