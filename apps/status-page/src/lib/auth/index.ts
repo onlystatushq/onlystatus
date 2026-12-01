@@ -94,8 +94,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       return false;
     },
-    redirect: async (params) => {
-      return params.url;
+    // Only ever redirect within the origin the sign-in started on. A
+    // `callbackUrl` pointing anywhere else falls back to that origin.
+    redirect: async ({ url, baseUrl }) => {
+      if (url.startsWith("/") && !url.startsWith("//") && !url.includes("\\")) {
+        return `${baseUrl}${url}`;
+      }
+      try {
+        if (new URL(url).origin === new URL(baseUrl).origin) return url;
+      } catch {
+        // not a URL
+      }
+      return baseUrl;
     },
     async session(params) {
       return params.session;
