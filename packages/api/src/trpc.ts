@@ -39,6 +39,11 @@ type CreateContextOptions = {
    * procedures that need it (pages restricted by email domain).
    */
   viewerSession?: () => Promise<Session>;
+  /**
+   * Headers of the HTTP response, when the call arrived over HTTP. Used to
+   * set cookies from a procedure.
+   */
+  resHeaders?: Headers;
   metadata?: {
     userAgent?: string;
     location?: string;
@@ -76,6 +81,7 @@ export const createTRPCContext = async (opts: {
   serverSideCall?: boolean;
   auth?: () => Promise<Session>;
   viewerSession?: () => Promise<Session>;
+  resHeaders?: Headers;
 }) => {
   // Use provided auth function or return null session
   const session = opts.auth ? await opts.auth() : null;
@@ -88,6 +94,7 @@ export const createTRPCContext = async (opts: {
     user,
     req: opts.req,
     viewerSession: opts.viewerSession,
+    resHeaders: opts.resHeaders,
     metadata: {
       userAgent: opts.req.headers.get("user-agent") ?? undefined,
       location:

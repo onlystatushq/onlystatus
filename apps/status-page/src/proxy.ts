@@ -7,11 +7,22 @@ import {
 import { auth } from "@/lib/auth";
 
 import {
+  createPageAccessToken,
+  hasAccessTokenSecret,
   isAllowedEmailDomain,
+  isSecureRequest,
+  isValidPageAccessToken,
   isValidPagePassword,
+  looksLikePageAccessToken,
   resolveRequestPage,
+  serializePageAccessCookie,
 } from "@openstatus/api/src/lib/page-access";
 import { getEffectiveHost } from "@openstatus/api/src/lib/page-host";
+import {
+  getClientKey,
+  isPasswordAttemptBlocked,
+  recordPasswordFailure,
+} from "@openstatus/api/src/lib/page-rate-limit";
 import { createProtectedCookieKey } from "./lib/protected";
 
 /**
@@ -30,6 +41,17 @@ function safeRedirectPath(raw: string | null, origin: string) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Redirects are never cacheable: they depend on the visitor's access and on
+ * the host of the request.
+ */
+function redirectTo(target: string | URL, setCookie?: string | null) {
+  const response = NextResponse.redirect(new URL(target));
+  response.headers.set("cache-control", "no-store");
+  if (setCookie) response.headers.append("set-cookie", setCookie);
+  return response;
 }
 
 function notFound() {
@@ -82,10 +104,54 @@ export default async function proxy(req: NextRequest, event: NextFetchEvent) {
 
   if (_page.accessType === "password") {
     const cookieKey = createProtectedCookieKey(_page.slug);
-    const cookiePassword = req.cookies.get(cookieKey)?.value;
+    const cookieToken = req.cookies.get(cookieKey)?.value;
     const queryPassword = url.searchParams.get("pw");
-    const password = queryPassword || cookiePassword;
-    const isValid = isValidPagePassword(_page, password);
+    const clientKey = getClientKey(req.headers);
+    const secure = isSecureRequest(req.headers, url.protocol);
+    // Everything asynchronous first. Between reading the block state and
+    // recording a failure there must be no await, otherwise a burst of
+    // parallel requests is all checked before the first failure counts.
+    const cookieMatches = await isValidPageAccessToken(_page, cookieToken);
+    const blocked = isPasswordAttemptBlocked(_page.id, clientKey);
+
+    // The access cookie holds a token derived from the password. Without a
+    // server secret that token can be computed from a guess, so a client that
+    // is blocked for guessing gets no answer for cookies either.
+    const cookieIsValid = cookieMatches && (!blocked || hasAccessTokenSecret());
+    const passwordIsValid =
+      !blocked && isValidPagePassword(_page, queryPassword);
+    const isValid = cookieIsValid || passwordIsValid;
+
+    // A cookie from before the token (it held the password) is removed but
+    // not counted: it is not a guess at a token.
+    const presentedWrongCredentials =
+      (Boolean(queryPassword) && !passwordIsValid) ||
+      (looksLikePageAccessToken(cookieToken) && !cookieIsValid);
+
+    if (!isValid && presentedWrongCredentials) {
+      if (blocked) {
+        return new NextResponse("Too many attempts. Try again later.", {
+          status: 429,
+          headers: {
+            "content-type": "text/plain; charset=utf-8",
+            "cache-control": "no-store",
+          },
+        });
+      }
+      recordPasswordFailure(_page.id, clientKey);
+    }
+
+    // Cookie to hand out (a valid `?pw=` without cookie) or to remove (a
+    // cookie that is no longer valid, e.g. after a password change)
+    const setCookie = isValid
+      ? cookieIsValid
+        ? null
+        : serializePageAccessCookie(_page, await createPageAccessToken(_page), {
+            secure,
+          })
+      : cookieToken
+        ? serializePageAccessCookie(_page, null, { secure })
+        : null;
 
     if (!isValid && !isLogin) {
       const { pathname } = req.nextUrl;
@@ -93,21 +159,19 @@ export default async function proxy(req: NextRequest, event: NextFetchEvent) {
       // custom domain redirect
       if (isCustomDomain) {
         const redirect = pathname.replace(`/${_page.customDomain}`, "");
-        return NextResponse.redirect(
-          new URL(
-            `https://${_page.customDomain}/login?redirect=${encodeURIComponent(
-              redirect,
-            )}`,
-          ),
+        return redirectTo(
+          `https://${_page.customDomain}/login?redirect=${encodeURIComponent(
+            redirect,
+          )}`,
+          setCookie,
         );
       }
 
-      return NextResponse.redirect(
-        new URL(
-          `${origin}${
-            type === "pathname" ? `/${prefix}` : ""
-          }/login?redirect=${encodeURIComponent(pathname)}`,
-        ),
+      return redirectTo(
+        `${origin}${
+          type === "pathname" ? `/${prefix}` : ""
+        }/login?redirect=${encodeURIComponent(pathname)}`,
+        setCookie,
       );
     }
 
@@ -119,22 +183,45 @@ export default async function proxy(req: NextRequest, event: NextFetchEvent) {
 
       // custom domain redirect
       if (isCustomDomain) {
-        return NextResponse.redirect(
-          new URL(`https://${_page.customDomain}${redirect ?? "/"}`),
+        return redirectTo(
+          `https://${_page.customDomain}${redirect ?? "/"}`,
+          setCookie,
         );
       }
 
-      return NextResponse.redirect(
-        new URL(
-          `${origin}${redirect ?? (type === "pathname" ? `/${prefix}` : "/")}`,
-        ),
+      return redirectTo(
+        `${origin}${redirect ?? (type === "pathname" ? `/${prefix}` : "/")}`,
+        setCookie,
       );
     }
 
-    // A valid `?pw=` has no cookie yet. The API verifies the cookie, so hand
-    // the password to the rest of this request as the cookie it stands for.
-    if (isValid && queryPassword && queryPassword !== cookiePassword) {
-      req.cookies.set(cookieKey, queryPassword);
+    if (passwordIsValid && queryPassword) {
+      const token = await createPageAccessToken(_page);
+
+      // Feed readers do not keep cookies: serve the request as it is. The
+      // API verifies the cookie, so hand the token to the rest of this
+      // request as the cookie it stands for.
+      if (/\/feed\//.test(url.pathname)) {
+        if (token) req.cookies.set(cookieKey, token);
+      } else {
+        // Browsers get the cookie and the same address without the password
+        const clean = new URL(`${origin}${url.pathname}${url.search}`);
+        clean.searchParams.delete("pw");
+        return redirectTo(
+          clean.toString(),
+          cookieIsValid
+            ? null
+            : serializePageAccessCookie(_page, token, { secure }),
+        );
+      }
+    }
+
+    // The login screen itself, reached with a cookie that is no longer
+    // valid: serve it and remove the cookie.
+    if (!isValid && setCookie) {
+      const response = route({ req, type, slug: _page.slug });
+      response.headers.append("set-cookie", setCookie);
+      return response;
     }
   }
 
@@ -146,10 +233,10 @@ export default async function proxy(req: NextRequest, event: NextFetchEvent) {
       const base = `${origin}${type === "pathname" ? `/${prefix}` : ""}`;
 
       if (!isLogin && !hasAccess) {
-        return NextResponse.redirect(new URL(`${base}/login`));
+        return redirectTo(`${base}/login`);
       }
       if (isLogin && hasAccess) {
-        return NextResponse.redirect(new URL(base || origin));
+        return redirectTo(base || origin);
       }
       return route({ req, type, slug: _page.slug });
     });

@@ -175,6 +175,117 @@ export function isValidPagePassword(
   return safeEqual(_page.password, candidate);
 }
 
+const ACCESS_TOKEN_VERSION = "v1";
+
+function getAccessTokenSecret() {
+  return process.env.STATUS_PAGE_AUTH_SECRET || process.env.AUTH_SECRET || "";
+}
+
+/**
+ * With a server side secret the access token cannot be derived from a guessed
+ * password, so presenting a token says nothing about the password.
+ */
+export function hasAccessTokenSecret() {
+  return getAccessTokenSecret().length > 0;
+}
+
+/**
+ * The value of the cookie a visitor gets after entering the page password.
+ * It is derived from the password (and the server secret, when one is set)
+ * instead of being the password: reading the cookie does not reveal the
+ * password, and changing the password invalidates every cookie.
+ */
+const warned = globalThis as unknown as {
+  __onlystatusAccessSecretWarned?: boolean;
+};
+
+function warnWithoutSecret() {
+  if (hasAccessTokenSecret() || warned.__onlystatusAccessSecretWarned) return;
+  warned.__onlystatusAccessSecretWarned = true;
+  console.warn(
+    "[status-page] STATUS_PAGE_AUTH_SECRET is not set. Access cookies of password protected pages are derived from the page password only. Set the secret to make them independent of it.",
+  );
+}
+
+/**
+ * Whether a cookie value has the shape of a current access token. Cookies
+ * from before the token (they held the password) do not.
+ */
+export function looksLikePageAccessToken(value?: string | null) {
+  return Boolean(value?.startsWith(`${ACCESS_TOKEN_VERSION}.`));
+}
+
+export async function createPageAccessToken(
+  _page: Pick<PageRow, "id" | "password">,
+) {
+  if (!_page.password) return null;
+  warnWithoutSecret();
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(`${getAccessTokenSecret()}:${_page.password}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(`page-access:${ACCESS_TOKEN_VERSION}:${_page.id}`),
+  );
+  const hex = Array.from(new Uint8Array(signature), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return `${ACCESS_TOKEN_VERSION}.${hex}`;
+}
+
+export async function isValidPageAccessToken(
+  _page: Pick<PageRow, "id" | "password">,
+  candidate?: string | null,
+) {
+  if (!candidate || !looksLikePageAccessToken(candidate)) return false;
+  const token = await createPageAccessToken(_page);
+  if (!token) return false;
+  return safeEqual(token, candidate);
+}
+
+const ACCESS_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+
+/**
+ * `Set-Cookie` value for the access token. The cookie is not readable by
+ * scripts. `secure` is only dropped for plain HTTP deployments, where a
+ * `Secure` cookie would never be stored.
+ */
+export function serializePageAccessCookie(
+  _page: Pick<PageRow, "slug">,
+  token: string | null,
+  { secure = true }: { secure?: boolean } = {},
+) {
+  const attributes = [
+    `${createProtectedCookieKey(_page.slug)}=${token ?? ""}`,
+    "Path=/",
+    `Max-Age=${token ? ACCESS_COOKIE_MAX_AGE : 0}`,
+    "HttpOnly",
+    "SameSite=Lax",
+  ];
+  if (secure) attributes.push("Secure");
+  return attributes.join("; ");
+}
+
+/**
+ * Whether the visitor reached us over HTTPS, as far as the request tells.
+ */
+export function isSecureRequest(headers: Headers, fallbackProtocol?: string) {
+  const forwarded = headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwarded === "https") return true;
+  if (forwarded === "http") return false;
+  return fallbackProtocol ? fallbackProtocol.startsWith("https") : true;
+}
+
 export function isAllowedEmailDomain(
   _page: Pick<PageRow, "authEmailDomains">,
   email?: string | null,
@@ -190,7 +301,7 @@ export function isAllowedEmailDomain(
 
 /**
  * Access control for a resolved page. `public` pages are open, `password`
- * pages need the protected cookie, `email-domain` pages need a viewer session
+ * pages need the access token cookie, `email-domain` pages need a viewer session
  * with an allowed email domain. Anything else is denied.
  */
 export async function hasPageAccess(
@@ -208,7 +319,7 @@ export async function hasPageAccess(
   if (accessType === "public") return true;
 
   if (accessType === "password") {
-    return isValidPagePassword(
+    return isValidPageAccessToken(
       _page,
       getCookie(createProtectedCookieKey(_page.slug)),
     );

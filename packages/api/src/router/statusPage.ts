@@ -22,10 +22,19 @@ import { Events } from "@openstatus/analytics";
 import { TRPCError } from "@trpc/server";
 import { endOfDay, startOfDay, subDays } from "date-fns";
 import {
+  createPageAccessToken,
   hasPageAccess,
+  isAllowedEmailDomain,
+  isSecureRequest,
   isValidPagePassword,
   resolveApiPage,
+  serializePageAccessCookie,
 } from "../lib/page-access";
+import {
+  getClientKey,
+  isPasswordAttemptBlocked,
+  recordPasswordFailure,
+} from "../lib/page-rate-limit";
 import { createTRPCRouter, publicProcedure } from "../trpc";
 import {
   type StatusData,
@@ -576,7 +585,7 @@ export const statusPageRouter = createTRPCRouter({
   getUptime: protectedPageProcedure
     .input(
       z.object({
-        pageComponentIds: z.string().array(),
+        pageComponentIds: z.string().array().max(200),
         cardType: z
           .enum(["requests", "duration", "dominant", "manual"])
           .prefault("requests"),
@@ -1188,9 +1197,7 @@ export const statusPageRouter = createTRPCRouter({
         throw validationFailed;
       }
 
-      const allowedDomains = _page.authEmailDomains?.split(",") ?? [];
-
-      if (!allowedDomains.includes(opts.input.email.split("@")[1])) {
+      if (!isAllowedEmailDomain(_page, opts.input.email)) {
         throw validationFailed;
       }
 
@@ -1223,7 +1230,11 @@ export const statusPageRouter = createTRPCRouter({
         });
       }
 
-      if (!_pageSubscriber) {
+      if (
+        !_pageSubscriber ||
+        (_pageSubscriber.expiresAt &&
+          _pageSubscriber.expiresAt.getTime() < Date.now())
+      ) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Subscription not found",
@@ -1238,11 +1249,18 @@ export const statusPageRouter = createTRPCRouter({
         .where(eq(pageSubscriber.id, _pageSubscriber.id))
         .execute();
 
-      return _pageSubscriber;
+      // Never hand the row back: it holds the token and internal ids
+      return { email: _pageSubscriber.email };
     }),
 
+  /**
+   * Checks the page password and, when it is correct, hands the visitor the
+   * access cookie. The cookie holds a token derived from the password, never
+   * the password, and scripts cannot read it. Wrong attempts are limited per
+   * client and page.
+   */
   verifyPassword: pageProcedure
-    .input(z.object({ password: z.string() }))
+    .input(z.object({ password: z.string().max(1024) }))
     .mutation(async (opts) => {
       const _page = opts.ctx.page;
 
@@ -1260,42 +1278,33 @@ export const statusPageRouter = createTRPCRouter({
         });
       }
 
+      const clientKey = getClientKey(opts.ctx.req?.headers);
+
+      if (isPasswordAttemptBlocked(_page.id, clientKey)) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "Too many attempts. Try again in a few minutes.",
+        });
+      }
+
       if (!isValidPagePassword(_page, opts.input.password)) {
+        recordPasswordFailure(_page.id, clientKey);
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Invalid password",
         });
       }
 
-      return true;
-    }),
-
-  // Query variant for server-side feed routes (queryClient.fetchQuery needs a query, not a mutation)
-  verifyPasswordQuery: pageProcedure
-    .input(z.object({ password: z.string() }))
-    .query(async (opts) => {
-      const _page = opts.ctx.page;
-
-      if (!_page) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Page not found",
-        });
-      }
-
-      if (_page.accessType !== "password") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Page is not configured to allow password authentication",
-        });
-      }
-
-      if (!isValidPagePassword(_page, opts.input.password)) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Invalid password",
-        });
-      }
+      const token = await createPageAccessToken(_page);
+      const headers = opts.ctx.req?.headers;
+      opts.ctx.resHeaders?.append(
+        "Set-Cookie",
+        serializePageAccessCookie(_page, token, {
+          secure: headers
+            ? isSecureRequest(headers, opts.ctx.req?.nextUrl.protocol)
+            : true,
+        }),
+      );
 
       return true;
     }),

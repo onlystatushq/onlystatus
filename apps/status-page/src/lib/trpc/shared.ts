@@ -4,6 +4,12 @@ import { httpBatchLink } from "@trpc/client";
 import type { StatusPageAppRouter } from "@openstatus/api/src/status-page";
 import superjson from "superjson";
 
+/**
+ * Largest batch the client sends and the API accepts. Keeps one HTTP request
+ * from carrying an unbounded number of procedure calls.
+ */
+export const MAX_BATCH_ITEMS = 20;
+
 const getBaseUrl = () => {
   if (typeof window !== "undefined") return "";
   // Note: status-page has its own tRPC API routes
@@ -25,6 +31,7 @@ export const endingLink = (opts?: {
 
     return httpBatchLink({
       ...sharedOpts,
+      maxItems: MAX_BATCH_ITEMS,
       url: `${getBaseUrl()}/api/trpc/edge`,
     })(runtime);
   }) satisfies TRPCLink<StatusPageAppRouter>;

@@ -12,7 +12,8 @@
     "./src/status-page": "./src/status-page.ts",
     "./src/lib/page-access": "./src/lib/page-access.ts",
     "./src/lib/page-cookie": "./src/lib/page-cookie.ts",
-    "./src/lib/page-host": "./src/lib/page-host.ts"
+    "./src/lib/page-host": "./src/lib/page-host.ts",
+    "./src/lib/page-rate-limit": "./src/lib/page-rate-limit.ts"
   },
   "scripts": {
     "test": "bun test",

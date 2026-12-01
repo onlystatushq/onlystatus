@@ -16,7 +16,12 @@ import {
   statusReport,
 } from "@openstatus/db/src/schema";
 
-import { resolveRequestPage } from "../lib/page-access";
+import { createPageAccessToken, resolveRequestPage } from "../lib/page-access";
+import {
+  PASSWORD_ATTEMPT_LIMIT,
+  getClientKey,
+  resetPasswordFailures,
+} from "../lib/page-rate-limit";
 import { statusPageAppRouter } from "../status-page";
 import { createInnerTRPCContext } from "../trpc";
 
@@ -51,14 +56,17 @@ const subscriberToken = crypto.randomUUID();
 type CallerOptions = {
   host?: string;
   forwardedHost?: string;
+  forwardedFor?: string;
   cookie?: string;
   email?: string | null;
+  resHeaders?: Headers;
 };
 
 function createCaller(opts: CallerOptions = {}) {
   const headers = new Headers();
   headers.set("host", opts.host ?? BASE_HOST);
   if (opts.forwardedHost) headers.set("x-forwarded-host", opts.forwardedHost);
+  if (opts.forwardedFor) headers.set("x-forwarded-for", opts.forwardedFor);
   if (opts.cookie) headers.set("cookie", opts.cookie);
 
   const req = new NextRequest("http://localhost:3000/api/trpc/edge", {
@@ -68,6 +76,7 @@ function createCaller(opts: CallerOptions = {}) {
   const ctx = createInnerTRPCContext({
     req,
     session: null,
+    resHeaders: opts.resHeaders,
     viewerSession:
       opts.email === undefined
         ? undefined
@@ -77,7 +86,8 @@ function createCaller(opts: CallerOptions = {}) {
   return statusPageAppRouter.createCaller(ctx);
 }
 
-const lockedCookie = `secured-${slugs.locked}=${encodeURIComponent(PASSWORD)}`;
+// The access cookie holds a token derived from the password, set in beforeAll
+let lockedCookie = "";
 
 beforeAll(async () => {
   await db.delete(page).where(inArray(page.slug, Object.values(slugs)));
@@ -118,6 +128,11 @@ beforeAll(async () => {
     );
     if (key) ids[key] = row.id;
   }
+
+  lockedCookie = `secured-${slugs.locked}=${await createPageAccessToken({
+    id: ids.locked,
+    password: PASSWORD,
+  })}`;
 
   for (const key of Object.keys(ids) as (keyof typeof slugs)[]) {
     const report = await db
@@ -347,11 +362,123 @@ describe("password protected pages", () => {
   });
 
   test("the cookie of one page does not open another", async () => {
+    const tokenOfLocked = lockedCookie.split("=")[1];
     const caller = createCaller({
-      cookie: `secured-${slugs.alpha}=${encodeURIComponent(PASSWORD)}`,
+      cookie: `secured-${slugs.alpha}=${tokenOfLocked}`,
     });
 
     expectNothing(await readAll(caller, slugs.locked));
+  });
+
+  test("the password itself is not accepted as the cookie", async () => {
+    const caller = createCaller({
+      cookie: `secured-${slugs.locked}=${encodeURIComponent(PASSWORD)}`,
+    });
+
+    expectNothing(await readAll(caller, slugs.locked));
+  });
+
+  test("the token is bound to the page and to the password", async () => {
+    const token = await createPageAccessToken({
+      id: ids.locked,
+      password: PASSWORD,
+    });
+
+    expect(token).toMatch(/^v1\.[0-9a-f]{64}$/);
+    expect(token).not.toContain(PASSWORD);
+    expect(
+      await createPageAccessToken({ id: ids.alpha, password: PASSWORD }),
+    ).not.toBe(token);
+    expect(
+      await createPageAccessToken({ id: ids.locked, password: "changed" }),
+    ).not.toBe(token);
+    expect(
+      await createPageAccessToken({ id: ids.locked, password: null }),
+    ).toBeNull();
+  });
+
+  test("a correct password hands out the cookie, not readable by scripts", async () => {
+    const resHeaders = new Headers();
+    const caller = createCaller({ resHeaders });
+
+    await caller.statusPage.verifyPassword({
+      slug: slugs.locked,
+      password: PASSWORD,
+    });
+
+    const setCookie = resHeaders.get("set-cookie") ?? "";
+    expect(setCookie.startsWith(`${lockedCookie};`)).toBe(true);
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("SameSite=Lax");
+    expect(setCookie).not.toContain(encodeURIComponent(PASSWORD));
+
+    const failed = new Headers();
+    await createCaller({ resHeaders: failed })
+      .statusPage.verifyPassword({ slug: slugs.locked, password: "no" })
+      .catch(() => null);
+    expect(failed.get("set-cookie")).toBeNull();
+  });
+
+  test("the password cannot be checked with a query", async () => {
+    const procedures = Object.keys(statusPageAppRouter._def.procedures);
+
+    expect(procedures).toContain("statusPage.verifyPassword");
+    expect(procedures).not.toContain("statusPage.verifyPasswordQuery");
+  });
+
+  test("attempts are counted against the address the proxy reports", () => {
+    const key = (headers: Record<string, string>) =>
+      getClientKey(new Headers(headers));
+
+    expect(key({ "x-forwarded-for": "203.0.113.5" })).toBe("203.0.113.5");
+    // Leading entries are client controlled
+    expect(key({ "x-forwarded-for": "1.2.3.4, 5.6.7.8, 203.0.113.5" })).toBe(
+      "203.0.113.5",
+    );
+    expect(
+      key({ "x-forwarded-for": "1.2.3.4", "x-real-ip": "203.0.113.6" }),
+    ).toBe("203.0.113.6");
+    expect(key({})).toBe("direct");
+    expect(PASSWORD_ATTEMPT_LIMIT.MAX_FAILURES_SHARED).toBeGreaterThan(
+      PASSWORD_ATTEMPT_LIMIT.MAX_FAILURES,
+    );
+  });
+
+  test("wrong passwords are limited per client and page", async () => {
+    resetPasswordFailures();
+    const attacker = createCaller({ forwardedFor: "203.0.113.50" });
+    const guess = (password: string) =>
+      attacker.statusPage
+        .verifyPassword({ slug: slugs.locked, password })
+        .catch((e) => e.message);
+
+    for (let i = 0; i < PASSWORD_ATTEMPT_LIMIT.MAX_FAILURES; i++) {
+      expect(await guess(`guess-${i}`)).toBe("Invalid password");
+    }
+
+    // Blocked now, also for the right password: no oracle while blocked
+    expect(await guess("one-more")).toContain("Too many attempts");
+    expect(await guess(PASSWORD)).toContain("Too many attempts");
+
+    // A header the client can set itself does not give it a fresh counter:
+    // the proxy appends the real address as the last entry
+    const spoofing = createCaller({
+      forwardedFor: "198.51.100.200, 203.0.113.50",
+    });
+    expect(
+      await spoofing.statusPage
+        .verifyPassword({ slug: slugs.locked, password: PASSWORD })
+        .catch((e) => e.message),
+    ).toContain("Too many attempts");
+
+    // Another client is not affected
+    expect(
+      await createCaller({
+        forwardedFor: "203.0.113.51",
+      }).statusPage.verifyPassword({ slug: slugs.locked, password: PASSWORD }),
+    ).toBe(true);
+
+    resetPasswordFailures();
   });
 
   test("the login screen can load the page meta and verify a password", async () => {

@@ -7,17 +7,14 @@ import {
   SectionTitle,
 } from "@/components/content/section";
 import { FormPassword } from "@/components/forms/form-password";
-import { createProtectedCookieKey } from "@/lib/protected";
 import { useTRPC } from "@/lib/trpc/client";
 import { Button } from "@openstatus/ui/components/ui/button";
-import { useCookieState } from "@openstatus/ui/hooks/use-cookie-state";
 import { useMutation } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 
 export function SectionPassword() {
   const { domain } = useParams<{ domain: string }>();
   const trpc = useTRPC();
-  const [_, setPassword] = useCookieState(createProtectedCookieKey(domain));
   const verifyPasswordMutation = useMutation(
     trpc.statusPage.verifyPassword.mutationOptions({}),
   );
@@ -39,8 +36,8 @@ export function SectionPassword() {
               password: values.password,
             });
             if (result) {
-              setPassword(values.password);
-              // NOTE: reload on purpose. With the cookie that was just set,
+              // NOTE: reload on purpose. The response to the mutation set
+              // the access cookie (it is not readable from here). With it,
               // the middleware redirects away from the login screen to a
               // validated target, and the page is rendered with access. A
               // client side transition would reuse what the login screen

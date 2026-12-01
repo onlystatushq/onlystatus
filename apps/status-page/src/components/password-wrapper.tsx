@@ -1,23 +1,20 @@
 "use client";
 
-import { createProtectedCookieKey } from "@/lib/protected";
-import { useParams } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useEffect } from "react";
 
+/**
+ * A password in the address (`?pw=`) is handled by the middleware, which
+ * answers with the access cookie and a redirect to the address without it.
+ * This only clears a leftover parameter on client side navigations, so the
+ * password does not linger in the address bar or in copied links.
+ */
 export function PasswordWrapper({ children }: { children?: React.ReactNode }) {
   const [password, setPassword] = useQueryState("pw", parseAsString);
-  const { domain } = useParams<{ domain: string }>();
 
   useEffect(() => {
-    if (password) {
-      const key = createProtectedCookieKey(domain);
-      document.cookie = `${key}=${password}; path=/; expires=${new Date(
-        Date.now() + 1000 * 60 * 60 * 24 * 30,
-      ).toUTCString()}; Secure; SameSite=Strict`;
-      setPassword(null);
-    }
-  }, [password, domain, setPassword]);
+    if (password) setPassword(null);
+  }, [password, setPassword]);
 
   return children;
 }

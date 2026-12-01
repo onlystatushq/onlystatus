@@ -18,21 +18,9 @@ export async function GET(
 
     if (!_page) return notFound();
 
-    if (_page.accessType === "password") {
-      const url = new URL(_request.url);
-      const password = url.searchParams.get("pw");
-      if (!password) return unauthorized();
-      try {
-        await queryClient.fetchQuery(
-          trpc.statusPage.verifyPasswordQuery.queryOptions({
-            slug: domain,
-            password,
-          }),
-        );
-      } catch {
-        return unauthorized();
-      }
-    }
+    // NOTE: password protected pages need no extra check here. The middleware
+    // only lets a request with a valid `?pw=` or access cookie through, and
+    // `statusPage.get` below returns nothing without access.
 
     if (_page.accessType === "email-domain") {
       const session = await auth();
