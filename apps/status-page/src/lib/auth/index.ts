@@ -12,8 +12,46 @@ import { ResendProvider } from "./providers";
 
 export type { DefaultSession };
 
+/**
+ * The status page signs viewer sessions with its own secret and serves auth
+ * on its own origin. Viewers are not dashboard users, so nothing here should
+ * depend on the dashboard configuration.
+ *
+ * - `STATUS_PAGE_AUTH_SECRET`: secret for viewer sessions. Falls back to
+ *   `AUTH_SECRET` for existing installations.
+ * - `STATUS_PAGE_AUTH_URL`: optional fixed origin for auth links. When unset
+ *   the origin is derived from the request host, which is what custom domains
+ *   need. `AUTH_URL` / `NEXTAUTH_URL` are ignored on purpose: in a shared env
+ *   file they describe the dashboard.
+ */
+const statusPageAuthSecret =
+  process.env.STATUS_PAGE_AUTH_SECRET || process.env.AUTH_SECRET;
+
+if (!process.env.STATUS_PAGE_AUTH_SECRET && process.env.AUTH_SECRET) {
+  const state = globalThis as { __statusPageAuthSecretWarned?: boolean };
+  if (!state.__statusPageAuthSecretWarned) {
+    state.__statusPageAuthSecretWarned = true;
+    console.warn(
+      "[status-page] STATUS_PAGE_AUTH_SECRET is not set, falling back to AUTH_SECRET. Set a dedicated secret so the status page does not share one with the dashboard.",
+    );
+  }
+}
+
+if (process.env.STATUS_PAGE_AUTH_URL) {
+  process.env.AUTH_URL = process.env.STATUS_PAGE_AUTH_URL;
+} else {
+  // biome-ignore lint/performance/noDelete: env vars must be removed, not set to "undefined"
+  delete process.env.AUTH_URL;
+}
+// biome-ignore lint/performance/noDelete: env vars must be removed, not set to "undefined"
+delete process.env.NEXTAUTH_URL;
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   debug: process.env.NODE_ENV === "development",
+  secret: statusPageAuthSecret,
+  // The origin comes from the request host (see docs: the reverse proxy must
+  // set X-Forwarded-Host) or from STATUS_PAGE_AUTH_URL
+  trustHost: true,
   adapter,
   providers: [ResendProvider],
   callbacks: {
