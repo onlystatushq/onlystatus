@@ -58,6 +58,18 @@ Changes from the upstream [OpenStatus](https://github.com/openstatusHQ/openstatu
 - The status page ignores `NEXTAUTH_URL` / `AUTH_URL`; use `STATUS_PAGE_AUTH_URL` if sign-in links need a fixed origin
 - See "Upgrade notes: status page hardening" in `docs/DEPLOYMENT.md`
 
+**Password pages and sign-in (v0.2.1)**
+
+- The access cookie of a password protected page holds a token derived from the password instead of the password, is set by the server and is not readable by scripts. Visitors enter the password once more after the upgrade
+- Wrong passwords are limited to 10 per client and page in 10 minutes, and a request can carry at most one password check (API batches are capped at 20 calls). The client is the address the reverse proxy reports (`X-Real-IP`, otherwise the last `X-Forwarded-For` entry); without a proxy all visitors share one counter with a limit of 100
+- A `?pw=` link is answered with the cookie and a redirect to the address without the password; feed URLs with the correct password are served as before
+- `statusPage.verifyPasswordQuery` is removed: a password is never sent as a query to the API
+- After an email-domain sign-in, visitors are only redirected within the status page origin
+- Public payloads no longer include who acknowledged or resolved an incident, incident screenshots or the workspace id of an incident
+- Subscription verify links expire as stored, and the verify call only returns the email address
+- Headers: basic `Content-Security-Policy` (`object-src`, `base-uri`, `form-action`, `frame-ancestors`); HSTS without `includeSubDomains` and `preload`, which do not belong on custom domains
+- Redirects of the status page middleware are sent with `Cache-Control: no-store`
+
 ## Private Locations
 
 - Private checker published to Docker Hub (`ghcr.io/onlystatushq/onlystatus-checker`)

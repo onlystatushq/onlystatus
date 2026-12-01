@@ -162,7 +162,7 @@ These are read by the status-page service only. With `docker-compose.prod.yml` t
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `STATUS_PAGE_AUTH_SECRET` | Secret for status page viewer sessions (pages restricted by email domain). Generate with `openssl rand -base64 32`. Falls back to `AUTH_SECRET` with a startup warning | _(falls back to `AUTH_SECRET`)_ |
+| `STATUS_PAGE_AUTH_SECRET` | Secret for status page viewer sessions (pages restricted by email domain) and for the access cookie of password protected pages. Generate with `openssl rand -base64 32`. Falls back to `AUTH_SECRET` with a startup warning | _(falls back to `AUTH_SECRET`)_ |
 | `STATUS_PAGE_AUTH_URL` | Optional fixed origin for sign-in links of email-domain pages (e.g. `https://pages.example.com`). Leave unset when pages use several hostnames (custom domains): the origin is then taken from the request host. `NEXTAUTH_URL` is ignored by the status page | _(request host)_ |
 | `STATUS_PAGE_ALLOWED_PAGES` | Comma-separated slugs or custom domains this instance may serve. Every other page answers "not found", in HTML and in the API | _(all pages)_ |
 | `STATUS_PAGE_PATH_ROUTING` | Set to `false` to serve pages only on a hostname that selects them (subdomain or custom domain), never as `/<slug>` on the base domain | `true` |
@@ -398,6 +398,17 @@ The page binding trusts the hostname of the request. The status page reads it fr
 - Never publish the status page port directly next to a proxy. A client that can reach the service without the proxy chooses these headers itself. With the proxy on the same host set `STATUS_PAGE_BIND=127.0.0.1` in `.env` (an IPv6 address needs brackets, `[::1]`; by default `docker-compose.prod.yml` publishes the port on all interfaces), or remove the port mapping when the proxy reaches the container over a Docker network.
 - A proxy that only sets `X-Forwarded-Host` and rewrites `Host` to the upstream address breaks hostname routing when `STATUS_PAGE_PATH_ROUTING=false`.
 
+#### Password protected pages
+
+- After the correct password a visitor gets an access cookie. It holds a token derived from the password, is not readable by scripts and stops working when the password changes.
+- **Set `STATUS_PAGE_AUTH_SECRET` for password pages as well.** With it the token cannot be computed from a guessed password. Without it the token only depends on the page and its password.
+- Wrong passwords are limited to 10 per client and page in 10 minutes. The counter is kept in memory per container.
+  - The client is the address your reverse proxy reports: `X-Real-IP` when set, otherwise the last entry of `X-Forwarded-For`. Earlier entries of that header come from the client and are ignored.
+  - This assumes one proxy in front of the status page. Behind a second hop (a CDN) every visitor of that hop shares a counter, unless your proxy sets `X-Real-IP` to the real client address.
+  - Without a proxy all visitors share one counter with a limit of 100. Anyone can then lock the page for everybody for 10 minutes by sending 100 wrong passwords, and without `STATUS_PAGE_AUTH_SECRET` that also locks out visitors who are already signed in. Another reason not to publish the port directly.
+  - Add a rate limit at the proxy as a second line (see the recommended proxy rules below).
+- A link with `?pw=<password>` still opens the page. The password ends up in proxy logs and browser history, so prefer the login screen and use such links only for feed readers.
+
 #### Limit what an instance serves
 
 | Goal | Setting |
@@ -576,6 +587,7 @@ This release changes a few defaults. Check them before you upgrade:
 - **`docker-compose.prod.yml` is standalone.** If you still start it as an overlay (`-f docker-compose.yaml -f docker-compose.prod.yml`), switch to `-f docker-compose.prod.yml` only. As an overlay the status page keeps the shared env file and network.
 - **Set `STATUS_PAGE_AUTH_SECRET`.** Where the status page still loads `.env.docker` (`docker-compose.yaml`), it falls back to `AUTH_SECRET` and logs a warning. With `docker-compose.prod.yml` there is nothing to fall back to: email-domain pages need the secret in `.env.status-page`. With a new secret, viewers of email-domain pages have to sign in once more.
 - **The status page ignores `NEXTAUTH_URL` / `AUTH_URL`.** Sign-in links of email-domain pages use the request host, or `STATUS_PAGE_AUTH_URL` when set.
+- **Password pages: visitors enter the password once more (v0.2.1).** The access cookie now holds a derived token instead of the password, so cookies from before the upgrade are no longer accepted. Set `STATUS_PAGE_AUTH_SECRET` for instances with password pages.
 - **Health checks use `/api/env`** on the status page, so they also pass on an instance that serves no page on `localhost`. Adjust custom health checks that request `/`.
 - **The status page API only serves `statusPage.*`.** Requests to other tRPC routers or to `/api/trpc/lambda` on the status page host return 404, and the dashboard API no longer includes `statusPage.*`.
 - **Image optimizer disabled** in the dashboard and the status page (`/_next/image`). OnlyStatus never used it.
