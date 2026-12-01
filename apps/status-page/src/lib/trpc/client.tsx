@@ -6,10 +6,10 @@ import { createTRPCClient, loggerLink } from "@trpc/client";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
 import { useState } from "react";
 
-import type { AppRouter } from "@openstatus/api";
+import type { StatusPageAppRouter } from "@openstatus/api/src/status-page";
 
 export const { TRPCProvider, useTRPC, useTRPCClient } =
-  createTRPCContext<AppRouter>();
+  createTRPCContext<StatusPageAppRouter>();
 
 function makeQueryClient() {
   return new QueryClient({
@@ -39,7 +39,7 @@ function getQueryClient() {
 export function TRPCReactProvider({ children }: { children: React.ReactNode }) {
   const queryClient = getQueryClient();
   const [trpcClient] = useState(() =>
-    createTRPCClient<AppRouter>({
+    createTRPCClient<StatusPageAppRouter>({
       links: [
         loggerLink({
           enabled: (opts) =>

@@ -1,6 +1,6 @@
 "use client";
 
-import type { RouterOutputs } from "@openstatus/api";
+import type { StatusPageRouterOutputs as RouterOutputs } from "@openstatus/api/src/status-page";
 import { Skeleton } from "@openstatus/ui/components/ui/skeleton";
 import {
   Tooltip,

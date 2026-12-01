@@ -8,7 +8,8 @@
     "./src/trpc": "./src/trpc.ts",
     "./src/edge": "./src/edge.ts",
     "./src/lambda": "./src/lambda.ts",
-    "./src/root": "./src/root.ts"
+    "./src/root": "./src/root.ts",
+    "./src/status-page": "./src/status-page.ts"
   },
   "scripts": {
     "test": "bun test",

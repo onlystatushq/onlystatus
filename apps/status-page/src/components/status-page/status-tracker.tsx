@@ -3,7 +3,7 @@
 import { Kbd } from "@/components/common/kbd";
 import { usePathnamePrefix } from "@/hooks/use-pathname-prefix";
 import { formatDateRange } from "@/lib/formatter";
-import type { RouterOutputs } from "@openstatus/api";
+import type { StatusPageRouterOutputs as RouterOutputs } from "@openstatus/api/src/status-page";
 import {
   HoverCard,
   HoverCardContent,

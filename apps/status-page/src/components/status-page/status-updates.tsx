@@ -2,7 +2,7 @@
 
 import { FormSubscribeEmail } from "@/components/forms/form-subscribe-email";
 import { getBaseUrl } from "@/lib/base-url";
-import type { RouterOutputs } from "@openstatus/api";
+import type { StatusPageRouterOutputs as RouterOutputs } from "@openstatus/api/src/status-page";
 import { Button } from "@openstatus/ui/components/ui/button";
 import { Input } from "@openstatus/ui/components/ui/input";
 import {

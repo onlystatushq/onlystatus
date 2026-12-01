@@ -1,17 +1,15 @@
 import type { HTTPBatchLinkOptions, HTTPHeaders, TRPCLink } from "@trpc/client";
 import { httpBatchLink } from "@trpc/client";
 
-import type { AppRouter } from "@openstatus/api";
+import type { StatusPageAppRouter } from "@openstatus/api/src/status-page";
 import superjson from "superjson";
 
 const getBaseUrl = () => {
   if (typeof window !== "undefined") return "";
   // Note: status-page has its own tRPC API routes
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`; // Vercel
-  return "http://localhost:3000"; // Local dev and Docker (internal calls)
+  return `http://localhost:${process.env.PORT || 3000}`; // Local dev and Docker (internal calls)
 };
-
-const lambdas = ["stripeRouter", "emailRouter"];
 
 export const endingLink = (opts?: {
   fetch?: typeof fetch;
@@ -25,23 +23,8 @@ export const endingLink = (opts?: {
       // biome-ignore lint/suspicious/noExplicitAny: FIXME: remove any
     } satisfies Partial<HTTPBatchLinkOptions<any>>;
 
-    const edgeLink = httpBatchLink({
+    return httpBatchLink({
       ...sharedOpts,
       url: `${getBaseUrl()}/api/trpc/edge`,
     })(runtime);
-    const lambdaLink = httpBatchLink({
-      ...sharedOpts,
-      url: `${getBaseUrl()}/api/trpc/lambda`,
-    })(runtime);
-
-    return (ctx) => {
-      const path = ctx.op.path.split(".") as [string, ...string[]];
-      const endpoint = lambdas.includes(path[0]) ? "lambda" : "edge";
-
-      const newCtx = {
-        ...ctx,
-        op: { ...ctx.op, path: path.join(".") },
-      };
-      return endpoint === "edge" ? edgeLink(newCtx) : lambdaLink(newCtx);
-    };
-  }) satisfies TRPCLink<AppRouter>;
+  }) satisfies TRPCLink<StatusPageAppRouter>;

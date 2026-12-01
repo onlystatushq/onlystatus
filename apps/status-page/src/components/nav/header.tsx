@@ -3,7 +3,7 @@
 import { Link } from "@/components/common/link";
 import { usePathnamePrefix } from "@/hooks/use-pathname-prefix";
 import { useTRPC } from "@/lib/trpc/client";
-import type { RouterOutputs } from "@openstatus/api";
+import type { StatusPageRouterOutputs as RouterOutputs } from "@openstatus/api/src/status-page";
 import { Button } from "@openstatus/ui/components/ui/button";
 import {
   Sheet,
@@ -102,7 +102,10 @@ export function Header(props: React.ComponentProps<"header">) {
             </Link>
           </div>
         </div>
-        <NavDesktop showMonitors={hasPublicMonitors} className="hidden md:flex" />
+        <NavDesktop
+          showMonitors={hasPublicMonitors}
+          className="hidden md:flex"
+        />
         <div className="flex items-center justify-end gap-2">
           {page?.contactUrl ? (
             <GetInTouch buttonType="icon" link={page.contactUrl} />
@@ -114,7 +117,11 @@ export function Header(props: React.ComponentProps<"header">) {
   );
 }
 
-function NavDesktop({ showMonitors, className, ...props }: React.ComponentProps<"ul"> & { showMonitors: boolean }) {
+function NavDesktop({
+  showMonitors,
+  className,
+  ...props
+}: React.ComponentProps<"ul"> & { showMonitors: boolean }) {
   const nav = useNav({ showMonitors });
   return (
     <ul className={cn("flex flex-row gap-0.5", className)} {...props}>

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { AppRouter } from "@openstatus/api";
+import type { StatusPageAppRouter } from "@openstatus/api/src/status-page";
 
 import { HydrationBoundary } from "@tanstack/react-query";
 import { dehydrate } from "@tanstack/react-query";
@@ -18,9 +18,9 @@ import { endingLink } from "./shared";
 //            will return the same client during the same request.
 export const getQueryClient = cache(makeQueryClient);
 
-export const trpc = createTRPCOptionsProxy<AppRouter>({
+export const trpc = createTRPCOptionsProxy<StatusPageAppRouter>({
   queryClient: getQueryClient,
-  client: createTRPCClient({
+  client: createTRPCClient<StatusPageAppRouter>({
     links: [
       loggerLink({
         enabled: (opts) =>
