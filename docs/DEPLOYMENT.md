@@ -19,7 +19,7 @@ Complete guide for deploying OnlyStatus, a self-hosted synthetic monitoring plat
 
 ## Prerequisites
 
-- **Docker** 24.0+ with **Docker Compose** v2
+- **Docker** 24.0+ with **Docker Compose** v2 (2.24 or newer for `docker-compose.prod.yml`)
 - **4 GB RAM** minimum, **6 GB recommended** (Tinybird-local alone uses ~1.5-2 GB at steady state)
 - **10 GB disk** for images and data
 - **x86_64 architecture** (Tinybird analytics does not support ARM natively; Apple Silicon users need Rosetta/QEMU)
@@ -156,6 +156,19 @@ These `NEXT_PUBLIC_*` variables are **runtime-configurable**. The Docker images 
 | `NEXT_PUBLIC_ALLOW_PUBLIC_REGISTRATION` | Show registration form on login page | `true` |
 | `STATUS_PAGE_DOMAIN` | Optional. Enables subdomain-based status page routing (e.g., `pages.example.com` enables `mypage.pages.example.com`). Requires wildcard DNS and TLS. | `localhost` |
 
+### Status Page
+
+These are read by the status-page service only. With `docker-compose.prod.yml` they go into `.env.status-page` (the status page does not load `.env.docker` there), with `docker-compose.yaml` into `.env.docker`.
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `STATUS_PAGE_AUTH_SECRET` | Secret for status page viewer sessions (pages restricted by email domain). Generate with `openssl rand -base64 32`. Falls back to `AUTH_SECRET` with a startup warning | _(falls back to `AUTH_SECRET`)_ |
+| `STATUS_PAGE_AUTH_URL` | Optional fixed origin for sign-in links of email-domain pages (e.g. `https://pages.example.com`). Leave unset when pages use several hostnames (custom domains): the origin is then taken from the request host. `NEXTAUTH_URL` is ignored by the status page | _(request host)_ |
+| `STATUS_PAGE_ALLOWED_PAGES` | Comma-separated slugs or custom domains this instance may serve. Every other page answers "not found", in HTML and in the API | _(all pages)_ |
+| `STATUS_PAGE_PATH_ROUTING` | Set to `false` to serve pages only on a hostname that selects them (subdomain or custom domain), never as `/<slug>` on the base domain | `true` |
+
+See [Exposing a Status Page to the Internet](#exposing-a-status-page-to-the-internet) for how to combine them.
+
 ### Email (Optional)
 
 Required for email notifications and alerts.
@@ -206,10 +219,10 @@ Status pages are accessed by path (`pages.example.com/myapp`) or by custom domai
 
 If you want subdomain-based routing (`myapp.pages.example.com`), also set `STATUS_PAGE_DOMAIN=pages.example.com` and configure wildcard DNS + TLS for that domain. This is optional.
 
-Apply the production overlay for resource limits and logging:
+Use the production compose file. It is standalone (pre-built images, resource limits, log rotation, a least-privilege status page) and is not meant to be layered on top of `docker-compose.yaml`:
 
 ```sh
-docker compose -f docker-compose.yaml -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml up -d
 ```
 
 ### TLS with Traefik
@@ -248,10 +261,10 @@ services:
 
 The status-page router uses `HostRegexp` to match wildcard subdomains (e.g., `mypage.pages.example.com`). The `tls.domains` labels tell Traefik to request a wildcard certificate via your DNS challenge provider. Wildcard certs require a DNS-01 challenge, not HTTP-01. If your certresolver only supports HTTP-01, use a single `Host()` rule with `STATUS_PAGE_DOMAIN` set to the exact hostname and access status pages by path (e.g., `pages.example.com/mypage`).
 
-Then start with all overlays:
+Then start with the overlay:
 
 ```sh
-docker compose -f docker-compose.yaml -f docker-compose.prod.yml -f docker-compose.traefik.yml up -d
+docker compose -f docker-compose.prod.yml -f docker-compose.traefik.yml up -d
 ```
 
 ### TLS with nginx
@@ -294,7 +307,7 @@ server {
 }
 ```
 
-The `X-Forwarded-Host` header is required for subdomain routing. The status-page service reads it to determine which status page to serve. For wildcard subdomains, you need a wildcard certificate (use certbot with DNS challenge: `certbot certonly --dns-<provider> -d pages.example.com -d *.pages.example.com`).
+Both `Host` and `X-Forwarded-Host` must carry the hostname the visitor used. The status-page service reads them to determine which status page to serve, and it only serves that page's data on that hostname (see [Exposing a Status Page to the Internet](#exposing-a-status-page-to-the-internet)). For wildcard subdomains, you need a wildcard certificate (use certbot with DNS challenge: `certbot certonly --dns-<provider> -d pages.example.com -d *.pages.example.com`).
 
 ### TLS with Caddy
 
@@ -363,6 +376,105 @@ server {
     }
 }
 ```
+
+### Exposing a Status Page to the Internet
+
+A status page is usually the only part of OnlyStatus that strangers can reach. Treat it as the public edge of the installation and keep everything else off that edge.
+
+#### What the status page enforces
+
+- **One hostname, one page.** On a hostname that selects a page (subdomain or custom domain) only that page is served, by the HTML routes and by the API. Asking for another page there answers "not found".
+- **Access control in the API.** Password and email-domain restrictions are checked by the data API itself, not only when rendering HTML. Without a valid password cookie or viewer session, the API returns nothing for a restricted page.
+- **Only the status page API.** The status-page service does not serve the dashboard API or the dashboard login.
+- **Public payloads carry no monitor configuration.** Target URLs, request settings and assertions of your monitors are not part of what a status page sends to visitors.
+
+Path routing (`pages.example.com/<slug>`) makes every page reachable on the base domain by design. If that is not what you want, turn it off (below).
+
+#### The reverse proxy must set the host headers
+
+The page binding trusts the hostname of the request. The status page reads it from `X-Forwarded-Host`, falling back to `Host`.
+
+- The proxy in front of the status page must **set or overwrite `X-Forwarded-Host`** with the hostname the visitor used, and must **pass the same hostname as `Host`**. Traefik and Caddy do both by default. A proxy that passes a `X-Forwarded-Host` sent by the client through unchanged lets that client choose the host, including the host that login redirects point to. nginx needs `proxy_set_header Host $host;` and `proxy_set_header X-Forwarded-Host $host;` (see the examples above).
+- Never publish the status page port directly next to a proxy. A client that can reach the service without the proxy chooses these headers itself. With the proxy on the same host set `STATUS_PAGE_BIND=127.0.0.1` in `.env` (an IPv6 address needs brackets, `[::1]`; by default `docker-compose.prod.yml` publishes the port on all interfaces), or remove the port mapping when the proxy reaches the container over a Docker network.
+- A proxy that only sets `X-Forwarded-Host` and rewrites `Host` to the upstream address breaks hostname routing when `STATUS_PAGE_PATH_ROUTING=false`.
+
+#### Limit what an instance serves
+
+| Goal | Setting |
+|------|---------|
+| Serve only selected pages from this instance | `STATUS_PAGE_ALLOWED_PAGES=public-page,status.yourcompany.com` |
+| Never serve pages by path on the base domain | `STATUS_PAGE_PATH_ROUTING=false` |
+
+Both are enforced for HTML and API alike, and both default to the previous behaviour (all pages, path routing on).
+
+**Example: a public page and an internal page at different exposure levels.** Run two status-page instances from the same image and database. Each one only serves its own page, so a mistake in the proxy configuration cannot cross the two. As an overlay (`docker compose -f docker-compose.prod.yml -f docker-compose.pages.yml up -d`):
+
+```yaml
+# docker-compose.pages.yml
+services:
+  # Reachable from the internet
+  status-page:
+    environment:
+      - STATUS_PAGE_ALLOWED_PAGES=status.yourcompany.com
+      - STATUS_PAGE_PATH_ROUTING=false
+
+  # Same image, only reachable from your internal network / VPN
+  status-page-internal:
+    extends:
+      file: docker-compose.prod.yml
+      service: status-page
+    container_name: onlystatus-status-page-internal
+    ports: !override
+      - "127.0.0.1:3004:3000"
+    environment:
+      - STATUS_PAGE_ALLOWED_PAGES=internal.yourcompany.lan
+      - STATUS_PAGE_PATH_ROUTING=false
+      - NEXT_PUBLIC_STATUS_PAGE_BASE_URL=https://internal.yourcompany.lan
+```
+
+Container health checks keep working with path routing off, they request `/api/env`.
+
+Point the public proxy host at the first instance and the internal one at the second. The public instance answers "not found" for the internal page no matter which hostname, path or API call is used.
+
+#### Keep the rest off the public listener
+
+- Serve the **dashboard**, the **REST API** (`server`) and the **private-location ingest** on a different listener (internal address, VPN, or at least a separate proxy entrypoint with an IP allowlist) from the one that serves public status pages. A public status page does not need any of them to be reachable.
+- Do not publish the ports of `libsql`, `tinybird-local`, `workflows` or `checker` at all.
+
+#### Recommended proxy rules for a public status page host
+
+Allow only what a status page uses and deny everything else:
+
+| Allow | Purpose |
+|-------|---------|
+| `/` and the page routes (`/events`, `/events/...`, `/monitors`, `/monitors/...`, `/login`, `/verify/...`, `/unsubscribe/...`, with a `/<slug>` prefix when path routing is used) | HTML |
+| `/_next/static/` | Assets |
+| `/api/trpc/edge/statusPage.*` | Status page API |
+| `/feed/rss`, `/feed/atom`, `/feed/json`, `/badge`, `/badge/v2` (with the same `/<slug>` prefix under path routing) | Feeds and badges |
+| `/favicon.ico`, `/robots.txt`, `/api/env` | Misc |
+
+Deny in particular:
+
+- `/api/auth/` unless you use email-domain restricted pages (it is only needed for their sign-in).
+- `/_next/image` (the image optimizer is disabled in the status page, there is no reason to route it).
+- Any other `/api/` path.
+
+Also configure at the proxy:
+
+- A request rate limit and a concurrent request limit per client IP, and a small request body limit (64 KB is plenty).
+- Removal of the `x-middleware-rewrite` response header (it shows the internal rewrite target).
+
+#### Container hardening
+
+`docker-compose.prod.yml` runs the status page with least privilege: its own Docker network that only reaches `libsql` and `tinybird-local`, its own optional env file (`.env.status-page`) instead of the shared `.env.docker`, a read-only root filesystem and no capabilities. If you write your own compose file or Kubernetes manifests, keep those properties: the public container should not hold `AUTH_SECRET`, `CRON_SECRET` or `TOTP_ENCRYPTION_KEY`, and should not be able to open connections to the dashboard, API, workflows or checker.
+
+Known limitation: the status page reads analytics with the Tinybird token from the shared `tinybird-auth` volume, which is the workspace admin token of the local Tinybird instance. A read-only token for the status page is not wired up yet. The token is only usable from networks that can reach `tinybird-local`.
+
+#### Pin and rebuild images
+
+- Build with the commit recorded in the image: `docker build --build-arg GIT_SHA=$(git rev-parse HEAD) -f apps/status-page/Dockerfile .` sets the `org.opencontainers.image.revision` label.
+- In production reference images by digest (`image: ghcr.io/onlystatushq/onlystatus/status-page@sha256:...`) instead of `:latest`, so a restart never pulls different code than the one you tested.
+- Rebuild and redeploy at least monthly, and right away for security releases of Next.js.
 
 ## Private Locations
 
@@ -443,11 +555,30 @@ docker compose up -d --build
 
 The `--build` flag rebuilds images with the latest code. Database migrations run automatically via the `db-migrate` init container on every startup.
 
-If using the production overlay:
+If using the production compose file (pre-built images):
 
 ```sh
-docker compose -f docker-compose.yaml -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
 ```
+
+### Upgrade notes: status page hardening
+
+This release changes a few defaults. Check them before you upgrade:
+
+- **Restricted pages are enforced by the API.** Nothing to do. Tools that read a password or email-domain page through `/api/trpc` have to send the same cookie or session as a browser.
+- **`docker-compose.prod.yml` needs Docker Compose 2.24 or newer** (optional env files). Check with `docker compose version`.
+- **`docker-compose.prod.yml`: the status page no longer loads `.env.docker`.** `setup.sh` only creates `.env.status-page` on new installations, so on an existing one create it yourself next to the compose file before you upgrade, and copy over what the status page uses:
+  - `STATUS_PAGE_DOMAIN` if you use subdomain routing (without it subdomains stop resolving),
+  - `STATUS_PAGE_AUTH_SECRET` and `SMTP_*` if you use email-domain pages (generate the secret with `openssl rand -base64 32`),
+  - `DATABASE_AUTH_TOKEN` if your libSQL instance requires one,
+  - `NOOP_UPTIME` / `WORKSPACES_LOOKBACK_30` if you had set them.
+- **`docker-compose.prod.yml` is standalone.** If you still start it as an overlay (`-f docker-compose.yaml -f docker-compose.prod.yml`), switch to `-f docker-compose.prod.yml` only. As an overlay the status page keeps the shared env file and network.
+- **Set `STATUS_PAGE_AUTH_SECRET`.** Where the status page still loads `.env.docker` (`docker-compose.yaml`), it falls back to `AUTH_SECRET` and logs a warning. With `docker-compose.prod.yml` there is nothing to fall back to: email-domain pages need the secret in `.env.status-page`. With a new secret, viewers of email-domain pages have to sign in once more.
+- **The status page ignores `NEXTAUTH_URL` / `AUTH_URL`.** Sign-in links of email-domain pages use the request host, or `STATUS_PAGE_AUTH_URL` when set.
+- **Health checks use `/api/env`** on the status page, so they also pass on an instance that serves no page on `localhost`. Adjust custom health checks that request `/`.
+- **The status page API only serves `statusPage.*`.** Requests to other tRPC routers or to `/api/trpc/lambda` on the status page host return 404, and the dashboard API no longer includes `statusPage.*`.
+- **Image optimizer disabled** in the dashboard and the status page (`/_next/image`). OnlyStatus never used it.
 
 ### Changing URLs without rebuilding
 

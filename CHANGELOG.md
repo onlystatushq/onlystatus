@@ -38,6 +38,26 @@ Changes from the upstream [OpenStatus](https://github.com/openstatusHQ/openstatu
 - Production overlay (`docker-compose.prod.yml`) for resource limits and log rotation
 - Development overlay (`docker-compose.dev.yml`) with hot reload
 
+## Status Page Hardening
+
+- Status page data is bound to the request: a hostname that selects a page (subdomain or custom domain) only serves that page, in HTML and in the API
+- Password and email-domain restrictions are enforced by the status page API, not only by the HTML routes
+- The status-page app only mounts the status page API; dashboard routers and `/api/trpc/lambda` are no longer served there, and the dashboard no longer serves the status page API
+- New `STATUS_PAGE_ALLOWED_PAGES` (serve only listed pages from an instance) and `STATUS_PAGE_PATH_ROUTING=false` (no path routing on the base domain), both opt-in
+- Status page auth stands alone: own `STATUS_PAGE_AUTH_SECRET` and optional `STATUS_PAGE_AUTH_URL`, session lookup only for email-domain pages (public and password pages set no auth cookies)
+- Public status page payloads no longer include monitor configuration (target URL, request settings, assertions) or workspace ids
+- Image optimizer disabled in dashboard and status page, `X-Powered-By` header removed, Next.js updated to 16.4.6
+- `docker-compose.prod.yml`: status page runs on its own network with a read-only root filesystem and its own env file
+- Images carry the build commit (`--build-arg GIT_SHA`, `org.opencontainers.image.revision`)
+- New deployment guide section "Exposing a Status Page to the Internet"
+
+**Breaking / behaviour changes**
+
+- `docker-compose.prod.yml`: needs Docker Compose 2.24+; the status page no longer loads `.env.docker`; put `STATUS_PAGE_DOMAIN`, `STATUS_PAGE_AUTH_SECRET` and `SMTP_*` (email-domain pages only) into `.env.status-page` before upgrading
+- Status page health checks request `/api/env` instead of `/`
+- The status page ignores `NEXTAUTH_URL` / `AUTH_URL`; use `STATUS_PAGE_AUTH_URL` if sign-in links need a fixed origin
+- See "Upgrade notes: status page hardening" in `docs/DEPLOYMENT.md`
+
 ## Private Locations
 
 - Private checker published to Docker Hub (`ghcr.io/onlystatushq/onlystatus-checker`)

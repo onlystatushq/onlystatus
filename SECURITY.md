@@ -20,3 +20,7 @@ To report a security issue, please open a [GitHub issue](https://github.com/only
 - We will keep you informed of the progress towards resolving the problem.
 - In the public information concerning the problem reported, we will give your name as the discoverer of the problem (unless you desire otherwise).
 - We strive to resolve all problems as quickly as possible, and we would like to play an active role in the ultimate publication on the problem after it is resolved.
+
+## Running OnlyStatus on the internet
+
+If you expose a status page publicly, follow [Exposing a Status Page to the Internet](docs/DEPLOYMENT.md#exposing-a-status-page-to-the-internet) in the deployment guide: host header requirements for the reverse proxy, limiting which pages an instance serves, keeping the dashboard and API off the public listener, and container hardening.
