@@ -36,6 +36,17 @@ const selectPublicMonitorBaseSchema = selectMonitorSchema.omit({
   workspaceId: true,
 });
 
+// Incidents as a status page shows them: when and what, never who handled
+// them (dashboard user ids), the workspace, or the screenshots taken of the
+// monitored target.
+const selectPublicIncidentSchema = selectIncidentSchema.omit({
+  acknowledgedBy: true,
+  resolvedBy: true,
+  workspaceId: true,
+  incidentScreenshotUrl: true,
+  recoveryScreenshotUrl: true,
+});
+
 export const selectPublicMonitorSchema =
   selectPublicMonitorBaseSchema.transform((data) => ({
     ...data,
@@ -76,7 +87,7 @@ export const legacy_selectPublicPageSchemaWithRelation = selectPageSchema
   .extend({
     monitors: z.array(selectPublicMonitorSchema).prefault([]),
     statusReports: z.array(selectStatusReportPageSchema).prefault([]),
-    incidents: z.array(selectIncidentSchema).prefault([]),
+    incidents: z.array(selectPublicIncidentSchema).prefault([]),
     maintenances: z.array(selectMaintenancePageSchema).prefault([]),
     workspacePlan: workspacePlanSchema
       .nullable()
@@ -122,7 +133,7 @@ const selectPublicPageComponentWithStatusSchema =
     // For monitor-type components - omit status since it's now at component level
     monitor: selectPublicMonitorBaseSchema
       .extend({
-        incidents: selectIncidentSchema.array().nullish(),
+        incidents: selectPublicIncidentSchema.array().nullish(),
       })
       .transform((data) => ({
         ...data,
@@ -157,7 +168,7 @@ export const selectPageComponentWithMonitorRelation =
   selectPageComponentSchema.extend({
     monitor: selectPublicMonitorBaseSchema
       .extend({
-        incidents: selectIncidentSchema.array().nullish(),
+        incidents: selectPublicIncidentSchema.array().nullish(),
       })
       .transform((data) => ({
         ...data,
@@ -175,7 +186,7 @@ export const selectPublicPageLightSchemaWithRelation = selectPageSchema
   .extend({
     monitors: z.array(selectPublicMonitorSchema).prefault([]),
     statusReports: z.array(selectStatusReportPageSchema).prefault([]),
-    incidents: z.array(selectIncidentSchema).prefault([]),
+    incidents: z.array(selectPublicIncidentSchema).prefault([]),
     maintenances: z.array(selectMaintenancePageSchema).prefault([]),
     workspacePlan: workspacePlanSchema
       .nullable()
@@ -202,7 +213,7 @@ export const selectPublicPageSchemaWithRelation = selectPageSchema
     lastEvents: z.array(statusPageEventSchema),
     openEvents: z.array(statusPageEventSchema),
     statusReports: z.array(selectStatusReportPageSchema),
-    incidents: z.array(selectIncidentSchema),
+    incidents: z.array(selectPublicIncidentSchema),
     maintenances: z.array(selectMaintenancePageSchema),
     status: z
       .enum(["success", "degraded", "error", "info"])

@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 
 import { db, eq } from "@openstatus/db";
-import { monitor, page, pageComponent } from "@openstatus/db/src/schema";
+import {
+  incidentTable,
+  monitor,
+  page,
+  pageComponent,
+} from "@openstatus/db/src/schema";
 
 import { statusPageAppRouter } from "../status-page";
 import { createInnerTRPCContext } from "../trpc";
@@ -15,6 +20,7 @@ import { createInnerTRPCContext } from "../trpc";
 
 const slug = "payload-test-page";
 const TARGET_URL = "https://internal-health.example.com/deep";
+const SCREENSHOT_URL = "https://shots.example.com/payload-test-incident.png";
 const ASSERTIONS = '[{"type":"status","compare":"eq","target":200}]';
 
 let monitorId: number;
@@ -65,9 +71,18 @@ beforeAll(async () => {
     name: "API",
     order: 0,
   });
+
+  // An open incident, so the incident shape is part of the payload
+  await db.insert(incidentTable).values({
+    workspaceId: 1,
+    monitorId,
+    startedAt: new Date(Date.now() - 60 * 60 * 1000),
+    incidentScreenshotUrl: SCREENSHOT_URL,
+  });
 });
 
 afterAll(async () => {
+  await db.delete(incidentTable).where(eq(incidentTable.monitorId, monitorId));
   await db.delete(pageComponent).where(eq(pageComponent.pageId, pageId));
   await db.delete(page).where(eq(page.id, pageId));
   await db.delete(monitor).where(eq(monitor.id, monitorId));
@@ -87,6 +102,11 @@ const FORBIDDEN_KEYS = [
   "otelEndpoint",
   "otelHeaders",
   "password",
+  // incidents: who handled them and screenshots of the monitored target
+  "acknowledgedBy",
+  "resolvedBy",
+  "incidentScreenshotUrl",
+  "recoveryScreenshotUrl",
 ];
 
 const PUBLIC_MONITOR_KEYS = [
@@ -139,6 +159,7 @@ function expectNoForbiddenKeys(payload: unknown) {
     "payload-test-header",
     "payload-test-body",
     "payload-test-internal-name",
+    SCREENSHOT_URL,
   ]) {
     expect(serialized).not.toContain(value);
   }
@@ -150,6 +171,8 @@ describe("public status page payload", () => {
     if (!page) throw new Error("test page not found");
 
     expect(page.monitors.length).toBeGreaterThan(0);
+    // The open incident is part of the payload, in its public shape
+    expect(collectKeys(page).has("startedAt")).toBe(true);
     expectNoForbiddenKeys(page);
     expect(Object.keys(page)).not.toContain("workspaceId");
 

@@ -8,6 +8,16 @@ import type {
   StatusReportUpdate,
 } from "@openstatus/db/src/schema";
 
+// Incidents as they reach a status page: without the internal fields
+type PublicIncident = Omit<
+  Incident,
+  | "acknowledgedBy"
+  | "resolvedBy"
+  | "workspaceId"
+  | "incidentScreenshotUrl"
+  | "recoveryScreenshotUrl"
+>;
+
 /**
  * Type for a monitor component with a non-null monitor relation
  */
@@ -139,7 +149,7 @@ export function getEvents({
       pageComponent: PageComponent | null;
     }[];
   })[];
-  incidents: Incident[];
+  incidents: PublicIncident[];
   reports: (StatusReport & {
     statusReportsToPageComponents: {
       pageComponent: PageComponent | null;
