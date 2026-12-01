@@ -12,14 +12,12 @@ import { useTRPC } from "@/lib/trpc/client";
 import { Button } from "@openstatus/ui/components/ui/button";
 import { useCookieState } from "@openstatus/ui/hooks/use-cookie-state";
 import { useMutation } from "@tanstack/react-query";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 
 export function SectionPassword() {
   const { domain } = useParams<{ domain: string }>();
-  const searchParams = useSearchParams();
   const trpc = useTRPC();
   const [_, setPassword] = useCookieState(createProtectedCookieKey(domain));
-  const router = useRouter();
   const verifyPasswordMutation = useMutation(
     trpc.statusPage.verifyPassword.mutationOptions({}),
   );
@@ -42,8 +40,12 @@ export function SectionPassword() {
             });
             if (result) {
               setPassword(values.password);
-              const redirect = searchParams.get("redirect");
-              router.push(redirect ?? "/");
+              // NOTE: reload on purpose. With the cookie that was just set,
+              // the middleware redirects away from the login screen to a
+              // validated target, and the page is rendered with access. A
+              // client side transition would reuse what the login screen
+              // cached without the cookie.
+              window.location.reload();
             }
           }}
         />

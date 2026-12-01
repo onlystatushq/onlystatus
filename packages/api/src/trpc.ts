@@ -34,6 +34,11 @@ type CreateContextOptions = {
   workspace?: Workspace | null;
   user?: User | null;
   req?: NextRequest;
+  /**
+   * Lazy lookup of the status page viewer session. Only resolved by
+   * procedures that need it (pages restricted by email domain).
+   */
+  viewerSession?: () => Promise<Session>;
   metadata?: {
     userAgent?: string;
     location?: string;
@@ -70,6 +75,7 @@ export const createTRPCContext = async (opts: {
   req: NextRequest;
   serverSideCall?: boolean;
   auth?: () => Promise<Session>;
+  viewerSession?: () => Promise<Session>;
 }) => {
   // Use provided auth function or return null session
   const session = opts.auth ? await opts.auth() : null;
@@ -81,6 +87,7 @@ export const createTRPCContext = async (opts: {
     workspace,
     user,
     req: opts.req,
+    viewerSession: opts.viewerSession,
     metadata: {
       userAgent: opts.req.headers.get("user-agent") ?? undefined,
       location:

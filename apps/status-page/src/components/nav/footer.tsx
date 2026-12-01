@@ -14,9 +14,15 @@ export function Footer(props: React.ComponentProps<"footer">) {
   const { domain } = useParams<{ domain: string }>();
   const [isMounted, setIsMounted] = useState(false);
   const trpc = useTRPC();
-  const { data: page, dataUpdatedAt } = useQuery({
+  // NOTE: the footer is also rendered on the login screen, where the page
+  // data is not available yet
+  const { data: page, dataUpdatedAt: metaUpdatedAt } = useQuery({
+    ...trpc.statusPage.getMeta.queryOptions({ slug: domain }),
+  });
+  const { dataUpdatedAt: pageUpdatedAt } = useQuery({
     ...trpc.statusPage.get.queryOptions({ slug: domain }),
   });
+  const dataUpdatedAt = pageUpdatedAt || metaUpdatedAt;
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   useEffect(() => {

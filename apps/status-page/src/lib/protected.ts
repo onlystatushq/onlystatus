@@ -1,3 +1,1 @@
-export function createProtectedCookieKey(value: string) {
-  return `secured-${value}`;
-}
+export { createProtectedCookieKey } from "@openstatus/api/src/lib/page-cookie";

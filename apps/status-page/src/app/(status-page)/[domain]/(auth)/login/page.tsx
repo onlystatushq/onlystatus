@@ -10,7 +10,7 @@ export default function LoginPage() {
   const { domain } = useParams<{ domain: string }>();
   const trpc = useTRPC();
   const { data: page } = useQuery(
-    trpc.statusPage.get.queryOptions({ slug: domain }),
+    trpc.statusPage.getMeta.queryOptions({ slug: domain }),
   );
 
   if (page?.accessType === "password") {

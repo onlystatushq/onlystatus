@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, db, eq, isNotNull, isNull } from "@openstatus/db";
 import { page, pageSubscriber, workspace } from "@openstatus/db/src/schema";
+import { NextRequest } from "next/server";
 
 /**
  * End-to-end integration tests for the full unsubscribe flow.
@@ -728,17 +729,20 @@ describe("Invalid token handling", () => {
 
 describe("statusPage.get endpoint validation", () => {
   test("Returns all required output fields with correct types", async () => {
-    // Use the edgeRouter to call the statusPage.get endpoint
-    const { edgeRouter } = await import("../edge");
+    // Use the status page router to call the statusPage.get endpoint
+    const { statusPageAppRouter } = await import("../status-page");
     const { createInnerTRPCContext } = await import("../trpc");
 
     const ctx = createInnerTRPCContext({
-      req: undefined,
+      // NOTE: pages are bound to the request host, a request is required
+      req: new NextRequest("http://localhost:3000/api/trpc/edge", {
+        headers: { host: "localhost:3000" },
+      }),
       // @ts-expect-error - auth not required for public procedure
       auth: undefined,
     });
 
-    const caller = edgeRouter.createCaller(ctx);
+    const caller = statusPageAppRouter.createCaller(ctx);
     const result = await caller.statusPage.get({ slug: testSlug });
 
     // Validate that result is not null
@@ -783,16 +787,19 @@ describe("statusPage.get endpoint validation", () => {
   });
 
   test("Returns null for non-existent slug", async () => {
-    const { edgeRouter } = await import("../edge");
+    const { statusPageAppRouter } = await import("../status-page");
     const { createInnerTRPCContext } = await import("../trpc");
 
     const ctx = createInnerTRPCContext({
-      req: undefined,
+      // NOTE: pages are bound to the request host, a request is required
+      req: new NextRequest("http://localhost:3000/api/trpc/edge", {
+        headers: { host: "localhost:3000" },
+      }),
       // @ts-expect-error - auth not required for public procedure
       auth: undefined,
     });
 
-    const caller = edgeRouter.createCaller(ctx);
+    const caller = statusPageAppRouter.createCaller(ctx);
     const result = await caller.statusPage.get({
       slug: "non-existent-slug-12345",
     });
@@ -801,16 +808,19 @@ describe("statusPage.get endpoint validation", () => {
   });
 
   test("Tracker objects have correct discriminated union types", async () => {
-    const { edgeRouter } = await import("../edge");
+    const { statusPageAppRouter } = await import("../status-page");
     const { createInnerTRPCContext } = await import("../trpc");
 
     const ctx = createInnerTRPCContext({
-      req: undefined,
+      // NOTE: pages are bound to the request host, a request is required
+      req: new NextRequest("http://localhost:3000/api/trpc/edge", {
+        headers: { host: "localhost:3000" },
+      }),
       // @ts-expect-error - auth not required for public procedure
       auth: undefined,
     });
 
-    const caller = edgeRouter.createCaller(ctx);
+    const caller = statusPageAppRouter.createCaller(ctx);
     const result = await caller.statusPage.get({ slug: testSlug });
 
     if (!result) {
@@ -853,16 +863,19 @@ describe("statusPage.get endpoint validation", () => {
   });
 
   test("Event objects have required fields", async () => {
-    const { edgeRouter } = await import("../edge");
+    const { statusPageAppRouter } = await import("../status-page");
     const { createInnerTRPCContext } = await import("../trpc");
 
     const ctx = createInnerTRPCContext({
-      req: undefined,
+      // NOTE: pages are bound to the request host, a request is required
+      req: new NextRequest("http://localhost:3000/api/trpc/edge", {
+        headers: { host: "localhost:3000" },
+      }),
       // @ts-expect-error - auth not required for public procedure
       auth: undefined,
     });
 
-    const caller = edgeRouter.createCaller(ctx);
+    const caller = statusPageAppRouter.createCaller(ctx);
     const result = await caller.statusPage.get({ slug: testSlug });
 
     if (!result) {
@@ -897,16 +910,19 @@ describe("statusPage.get endpoint validation", () => {
   });
 
   test("Monitor objects contain status field", async () => {
-    const { edgeRouter } = await import("../edge");
+    const { statusPageAppRouter } = await import("../status-page");
     const { createInnerTRPCContext } = await import("../trpc");
 
     const ctx = createInnerTRPCContext({
-      req: undefined,
+      // NOTE: pages are bound to the request host, a request is required
+      req: new NextRequest("http://localhost:3000/api/trpc/edge", {
+        headers: { host: "localhost:3000" },
+      }),
       // @ts-expect-error - auth not required for public procedure
       auth: undefined,
     });
 
-    const caller = edgeRouter.createCaller(ctx);
+    const caller = statusPageAppRouter.createCaller(ctx);
     const result = await caller.statusPage.get({ slug: testSlug });
 
     if (!result || result.monitors.length === 0) {

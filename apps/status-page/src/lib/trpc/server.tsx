@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getEffectiveHost } from "@openstatus/api/src/lib/page-host";
 import type { StatusPageAppRouter } from "@openstatus/api/src/status-page";
 
 import { HydrationBoundary } from "@tanstack/react-query";
@@ -9,7 +10,7 @@ import {
   type TRPCQueryOptions,
   createTRPCOptionsProxy,
 } from "@trpc/tanstack-react-query";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { makeQueryClient } from "./query-client";
 import { endingLink } from "./shared";
@@ -33,12 +34,30 @@ export const trpc = createTRPCOptionsProxy<StatusPageAppRouter>({
         },
         fetch: (async (url, options) => {
           const cookieStore = await cookies();
+          const headerStore = await headers();
+          // Server-side calls go to localhost and would lose the host the
+          // visitor used. Forward it so the API applies the same page
+          // binding and access checks as for calls made by the browser.
+          const forwardedHost = getEffectiveHost(headerStore);
+          // The scheme matters as well: the viewer session cookie has a
+          // different name on https than on http.
+          const proto = headerStore
+            .get("x-forwarded-proto")
+            ?.split(",")[0]
+            ?.trim()
+            .toLowerCase();
+          const forwardedProto =
+            proto === "http" || proto === "https" ? proto : null;
           return fetch(url, {
             ...options,
             credentials: "include",
             headers: {
               ...options?.headers,
               cookie: cookieStore.toString(),
+              ...(forwardedHost ? { "x-forwarded-host": forwardedHost } : {}),
+              ...(forwardedProto
+                ? { "x-forwarded-proto": forwardedProto }
+                : {}),
             },
           });
         }) as typeof fetch,

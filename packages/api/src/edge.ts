@@ -12,7 +12,6 @@ import { pageRouter } from "./router/page";
 import { pageComponentRouter } from "./router/pageComponent";
 import { pageSubscriberRouter } from "./router/pageSubscriber";
 import { privateLocationRouter } from "./router/privateLocation";
-import { statusPageRouter } from "./router/statusPage";
 import { statusReportRouter } from "./router/statusReport";
 import { tinybirdRouter } from "./router/tinybird";
 import { userRouter } from "./router/user";
@@ -38,6 +37,5 @@ export const edgeRouter = createTRPCRouter({
   member: memberRouter,
   checker: checkerRouter,
   feedback: feedbackRouter,
-  statusPage: statusPageRouter,
   privateLocation: privateLocationRouter,
 });

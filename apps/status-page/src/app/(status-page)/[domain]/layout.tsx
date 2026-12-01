@@ -1,4 +1,3 @@
-import { getStatusPageUrl } from "@openstatus/utils";
 import { defaultMetadata, ogMetadata, twitterMetadata } from "@/app/metadata";
 import { PasswordWrapper } from "@/components/password-wrapper";
 import {
@@ -14,6 +13,7 @@ import {
   generateThemeStyles,
 } from "@openstatus/theme-store";
 import { Toaster } from "@openstatus/ui/components/ui/sonner";
+import { getStatusPageUrl } from "@openstatus/utils";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -34,9 +34,17 @@ export default async function Layout({
 }) {
   const queryClient = getQueryClient();
   const { domain } = await params;
-  const page = await queryClient.fetchQuery(
-    trpc.statusPage.get.queryOptions({ slug: domain }),
-  );
+  // NOTE: the shell only needs the page meta, which is also available before
+  // a visitor has access to a restricted page (login screen). The page data
+  // is prefetched for the client components and stays empty without access.
+  const [page] = await Promise.all([
+    queryClient.fetchQuery(
+      trpc.statusPage.getMeta.queryOptions({ slug: domain }),
+    ),
+    queryClient.prefetchQuery(
+      trpc.statusPage.get.queryOptions({ slug: domain }),
+    ),
+  ]);
 
   if (!page) return notFound();
 
@@ -95,7 +103,7 @@ export async function generateMetadata({
   const queryClient = getQueryClient();
   const { domain } = await params;
   const page = await queryClient.fetchQuery(
-    trpc.statusPage.get.queryOptions({ slug: domain }),
+    trpc.statusPage.getMeta.queryOptions({ slug: domain }),
   );
 
   if (!page) return notFound();

@@ -12,7 +12,7 @@ export default async function Layout({
   const queryClient = getQueryClient();
   const { domain } = await params;
   await queryClient.prefetchQuery(
-    trpc.statusPage.get.queryOptions({ slug: domain }),
+    trpc.statusPage.getMeta.queryOptions({ slug: domain }),
   );
 
   return (
