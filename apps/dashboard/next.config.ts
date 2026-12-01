@@ -6,10 +6,11 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.env.TURBOPACK_ROOT,
   },
+  poweredByHeader: false,
+  // The image optimizer is not used by this app. Keeping it disabled means
+  // the server never fetches or decodes remote images on behalf of a visitor.
   images: {
-    remotePatterns: [
-      new URL("https://**.public.blob.vercel-storage.com/**"),
-    ],
+    unoptimized: true,
   },
   logging: {
     fetches: {
