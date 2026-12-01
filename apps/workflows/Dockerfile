@@ -3,10 +3,10 @@
 # See https://github.com/lenra-io/dofigen
 
 # ca-certs
-FROM debian@sha256:b32674fb57780ad57d7b0749242d3f585f462f4ec4a60ae0adacd945f9cb9734 AS ca-certs
+FROM debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS ca-certs
 LABEL \
-    org.opencontainers.image.base.digest="sha256:b32674fb57780ad57d7b0749242d3f585f462f4ec4a60ae0adacd945f9cb9734" \
-    org.opencontainers.image.base.name="docker.io/debian:bullseye-slim"
+    org.opencontainers.image.base.digest="sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e" \
+    org.opencontainers.image.base.name="docker.io/debian:bookworm-slim"
 RUN apt update && apt install -y ca-certificates curl && update-ca-certificates
 
 # docker
@@ -96,13 +96,13 @@ COPY \
 RUN bun install
 
 # runtime
-FROM debian@sha256:b32674fb57780ad57d7b0749242d3f585f462f4ec4a60ae0adacd945f9cb9734 AS runtime
+FROM debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 ARG GIT_SHA=unknown
 LABEL \
     io.dofigen.version="2.6.0" \
     org.opencontainers.image.authors="OpenStatus Team" \
-    org.opencontainers.image.base.digest="sha256:b32674fb57780ad57d7b0749242d3f585f462f4ec4a60ae0adacd945f9cb9734" \
-    org.opencontainers.image.base.name="docker.io/debian:bullseye-slim" \
+    org.opencontainers.image.base.digest="sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e" \
+    org.opencontainers.image.base.name="docker.io/debian:bookworm-slim" \
     org.opencontainers.image.description="Background job processing and probe scheduling for OnlyStatus" \
     org.opencontainers.image.revision="${GIT_SHA}" \
     org.opencontainers.image.source="https://github.com/onlystatushq/onlystatus" \

@@ -78,10 +78,10 @@ builders:
     run: bun install
 
   ca-certs:
-    fromImage: debian:bullseye-slim
+    fromImage: debian:bookworm-slim
     run: apt update && apt install -y ca-certificates curl && update-ca-certificates
 
-fromImage: debian:bullseye-slim
+fromImage: debian:bookworm-slim
 workdir: /app/
 
 # Metadata labels

@@ -64,7 +64,7 @@ builders:
     run: bun build --compile --sourcemap src/index.ts --outfile=app
 
 # Runtime stage
-fromImage: debian:bullseye-slim
+fromImage: debian:bookworm-slim
 
 # Metadata labels
 labels:

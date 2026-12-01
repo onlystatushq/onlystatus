@@ -100,10 +100,10 @@ effective: |
     ca-certs:
       fromImage:
         path: debian
-        digest: sha256:b32674fb57780ad57d7b0749242d3f585f462f4ec4a60ae0adacd945f9cb9734
+        digest: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
       label:
-        org.opencontainers.image.base.digest: sha256:b32674fb57780ad57d7b0749242d3f585f462f4ec4a60ae0adacd945f9cb9734
-        org.opencontainers.image.base.name: docker.io/debian:bullseye-slim
+        org.opencontainers.image.base.digest: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+        org.opencontainers.image.base.name: docker.io/debian:bookworm-slim
       run:
       - apt update && apt install -y ca-certificates curl && update-ca-certificates
     docker:
@@ -137,13 +137,13 @@ effective: |
       - bun install
   fromImage:
     path: debian
-    digest: sha256:b32674fb57780ad57d7b0749242d3f585f462f4ec4a60ae0adacd945f9cb9734
+    digest: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
   label:
-    org.opencontainers.image.base.digest: sha256:b32674fb57780ad57d7b0749242d3f585f462f4ec4a60ae0adacd945f9cb9734
+    org.opencontainers.image.base.digest: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
     org.opencontainers.image.authors: OpenStatus Team
     io.dofigen.version: 2.6.0
     org.opencontainers.image.source: https://github.com/openstatusHQ/openstatus
-    org.opencontainers.image.base.name: docker.io/debian:bullseye-slim
+    org.opencontainers.image.base.name: docker.io/debian:bookworm-slim
     org.opencontainers.image.vendor: OpenStatus
     org.opencontainers.image.title: OpenStatus Workflows
     org.opencontainers.image.description: Background job processing and probe scheduling for OpenStatus
@@ -182,8 +182,8 @@ images:
           digest: sha256:f20d9cf365ab35529384f1717687c739c92e6f39157a35a95ef06f4049a10e4a
     library:
       debian:
-        bullseye-slim:
-          digest: sha256:b32674fb57780ad57d7b0749242d3f585f462f4ec4a60ae0adacd945f9cb9734
+        bookworm-slim:
+          digest: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 resources:
   dofigen.yml:
     hash: 74add186097db908927534a6891f49e5f44fb056578c631c1afa534123c95769
@@ -271,10 +271,10 @@ resources:
           run: bun install
 
         ca-certs:
-          fromImage: debian:bullseye-slim
+          fromImage: debian:bookworm-slim
           run: apt update && apt install -y ca-certificates curl && update-ca-certificates
 
-      fromImage: debian:bullseye-slim
+      fromImage: debian:bookworm-slim
       workdir: /app/
 
       # Metadata labels
