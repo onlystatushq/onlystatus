@@ -348,7 +348,9 @@ services:
             tinybird-deploy:
                 condition: service_completed_successfully
         healthcheck:
-            test: ["CMD-SHELL", "curl -f http://localhost:3000/ || exit 1"]
+            # /api/env answers on every instance, also when the instance serves no
+            # page on localhost (STATUS_PAGE_PATH_ROUTING=false)
+            test: ["CMD-SHELL", "curl -f http://localhost:3000/api/env || exit 1"]
             interval: 15s
             timeout: 10s
             retries: 3

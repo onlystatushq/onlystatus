@@ -4,6 +4,9 @@
 #
 # Requires:
 #   - .env.docker with your configuration (copy from .env.docker.example)
+#   - optionally .env.status-page with the status page settings
+#     (STATUS_PAGE_DOMAIN, STATUS_PAGE_AUTH_SECRET, SMTP_*, ...), see
+#     docs/DEPLOYMENT.md "Exposing a status page to the internet"
 #   - ./packages/tinybird/ directory (for tinybird-deploy schema files)
 #   - ./scripts/ directory (for tinybird-deploy.sh)
 #   - ./config/clickhouse/ directory (for system-log-ttl.xml)
@@ -25,6 +28,12 @@ networks:
     onlystatus:
         driver: bridge
         name: onlystatus
+    # The status page is the internet-facing container. It only shares a
+    # network with the two services it reads from (libsql and tinybird-local)
+    # and cannot reach the dashboard, API, workflows or checker.
+    status-page:
+        driver: bridge
+        name: onlystatus-status-page
 
 volumes:
     libsql-data:
@@ -44,6 +53,7 @@ services:
         image: ghcr.io/tursodatabase/libsql-server:v0.24.33
         networks:
             - onlystatus
+            - status-page
         volumes:
             - libsql-data:/var/lib/sqld
         environment:
@@ -70,6 +80,7 @@ services:
         platform: linux/amd64
         networks:
             - onlystatus
+            - status-page
         volumes:
             - clickhouse-data:/var/lib/clickhouse
             - tinybird-data:/var/lib/tinybird
@@ -344,12 +355,23 @@ services:
     status-page:
         container_name: onlystatus-status-page
         image: ghcr.io/onlystatushq/onlystatus/status-page:latest
+        # Least privilege: own network, own (optional) env file, read-only
+        # root filesystem. It does not load .env.docker, so it never holds the
+        # dashboard secrets (AUTH_SECRET, CRON_SECRET, TOTP_ENCRYPTION_KEY).
         networks:
-            - onlystatus
+            - status-page
         ports:
-            - "${STATUS_PAGE_PORT:-3003}:3000"
+            # Set STATUS_PAGE_BIND=127.0.0.1 when a reverse proxy on this host
+            # fronts the status page, so the port cannot be reached around it.
+            # An IPv6 address needs brackets: STATUS_PAGE_BIND=[::1]
+            - "${STATUS_PAGE_BIND:+${STATUS_PAGE_BIND}:}${STATUS_PAGE_PORT:-3003}:3000"
         env_file:
-            - .env.docker
+            - path: .env.status-page
+              required: false
+        read_only: true
+        tmpfs:
+            - /tmp
+            - /app/apps/status-page/.next/cache:uid=1000,gid=1000
         volumes:
             - tinybird-auth:/auth:ro
         environment:
@@ -359,7 +381,6 @@ services:
             - PORT=3000
             - HOSTNAME=0.0.0.0
             - NODE_ENV=production
-            - AUTH_TRUST_HOST=true
             - NEXT_PUBLIC_URL=${NEXT_PUBLIC_URL:-http://localhost:3002}
             - NEXT_PUBLIC_STATUS_PAGE_BASE_URL=${NEXT_PUBLIC_STATUS_PAGE_BASE_URL:-http://localhost:3003}
             - NEXT_PUBLIC_ALLOW_PUBLIC_REGISTRATION=${ALLOW_PUBLIC_REGISTRATION:-false}
@@ -380,7 +401,9 @@ services:
             tinybird-deploy:
                 condition: service_completed_successfully
         healthcheck:
-            test: ["CMD-SHELL", "curl -f http://localhost:3000/ || exit 1"]
+            # /api/env answers on every instance, also when the instance serves no
+            # page on localhost (STATUS_PAGE_PATH_ROUTING=false)
+            test: ["CMD-SHELL", "curl -f http://localhost:3000/api/env || exit 1"]
             interval: 15s
             timeout: 10s
             retries: 3
