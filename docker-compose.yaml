@@ -43,7 +43,9 @@ services:
 
     tinybird-local:
         container_name: onlystatus-tinybird
-        image: tinybirdco/tinybird-local:latest  # pinned by platform; no version tags available
+        # Pinned by digest: Tinybird publishes no version tags and `latest` has
+        # started to reject the bundled data sources (TTL shorter than partition).
+        image: tinybirdco/tinybird-local@sha256:5fcee1efaabc24cc6df9f0eede0e160affeb8be6939c1f8c2e866b427dc92214
         platform: linux/amd64
         networks:
             - onlystatus
@@ -74,7 +76,8 @@ services:
 
     tinybird-deploy:
         container_name: onlystatus-tinybird-deploy
-        image: tinybirdco/tinybird-cli-docker:latest  # no version tags available
+        # Pinned by digest, see tinybird-local
+        image: tinybirdco/tinybird-cli-docker@sha256:c820b9065e81f016fe96be2326a8792bdbf003aed27c947ad79e1935950b60cf
         platform: linux/amd64
         networks:
             - onlystatus
