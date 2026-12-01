@@ -16,12 +16,24 @@ import { workspacePlanSchema } from "./workspaces";
 // TODO: create a 'public-status' schema with all the different types and validations
 
 // Base schema without transform so it can be extended
+//
+// A public status page only needs what it renders. How a monitor checks its
+// target (URL, request, assertions, timing) is configuration and never part
+// of a public payload. Add a field here only if the status page UI reads it.
 const selectPublicMonitorBaseSchema = selectMonitorSchema.omit({
+  url: true,
   body: true,
   headers: true,
   method: true,
+  assertions: true,
+  timeout: true,
+  degradedAfter: true,
+  retry: true,
+  followRedirects: true,
+  ignoreTls: true,
   otelEndpoint: true,
   otelHeaders: true,
+  workspaceId: true,
 });
 
 export const selectPublicMonitorSchema =
@@ -112,6 +124,10 @@ const selectPublicPageComponentWithStatusSchema =
       .extend({
         incidents: selectIncidentSchema.array().nullish(),
       })
+      .transform((data) => ({
+        ...data,
+        name: data.externalName || data.name,
+      }))
       .nullish(),
   });
 
@@ -172,6 +188,7 @@ export const selectPublicPageLightSchemaWithRelation = selectPageSchema
   .omit({
     id: true,
     password: true,
+    workspaceId: true,
   });
 
 export const selectPublicPageSchemaWithRelation = selectPageSchema
@@ -187,7 +204,9 @@ export const selectPublicPageSchemaWithRelation = selectPageSchema
     statusReports: z.array(selectStatusReportPageSchema),
     incidents: z.array(selectIncidentSchema),
     maintenances: z.array(selectMaintenancePageSchema),
-    status: z.enum(["success", "degraded", "error", "info"]).prefault("success"),
+    status: z
+      .enum(["success", "degraded", "error", "info"])
+      .prefault("success"),
     workspacePlan: workspacePlanSchema
       .nullable()
       .prefault("free")
@@ -196,6 +215,7 @@ export const selectPublicPageSchemaWithRelation = selectPageSchema
   })
   .omit({
     password: true,
+    workspaceId: true,
   });
 
 export type StatusReportWithUpdates = z.infer<
